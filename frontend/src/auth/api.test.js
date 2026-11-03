@@ -1,8 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, authApi } from './api.js';
+import { ApiError, authApi, listingsApi } from './api.js';
 
 const response = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 afterEach(() => vi.unstubAllGlobals());
+
+it('sends listing JSON and photos in cover order with a fresh CSRF token', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response(200, { headerName: 'X-CSRF-TOKEN', token: 'upload-token' }))
+    .mockResolvedValueOnce(response(201, { id: 12 }));
+  vi.stubGlobal('fetch', fetch);
+  const cover = new File(['cover'], 'cover.png', { type: 'image/png' });
+  const second = new File(['second'], 'second.jpg', { type: 'image/jpeg' });
+  await expect(listingsApi.create({ title: 'Lampă' }, [cover, second])).resolves.toEqual({ id: 12 });
+  const [path, options] = fetch.mock.calls[1];
+  expect(path).toBe('/api/v1/listings/with-images');
+  expect(options.headers).toEqual({ Accept: 'application/json', 'X-CSRF-TOKEN': 'upload-token' });
+  expect(options.body.get('listing').type).toBe('application/json');
+  expect(options.body.getAll('images')).toEqual([cover, second]);
+});
 
 describe('session API', () => {
   it('renews the CSRF token for login and for the next logout mutation', async () => {

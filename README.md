@@ -1,9 +1,9 @@
 # marketplace-multi-category
 
 Multi-category marketplace for the Research Industry Projects course.
-M1 is verified. M2 provides registration, session login/logout, authenticated
-listing creation and a React authentication interface. Marketplace listing pages,
-editing/deletion and filtering remain next.
+M1 is verified. M2 provides registration, session login/logout, public listing pages
+and authenticated publishing through the React interface. Sellers can edit and
+delete their own listings, and visitors can filter the paginated catalog by category.
 
 ## Run everything in Docker
 
@@ -14,7 +14,7 @@ Maven or Python is needed. From the repository root:
 docker compose up -d --build --wait
 ```
 
-- [React application](http://localhost:8082): registration, login and account/logout.
+- [React application](http://localhost:8082): browse listings, sign in and publish an ad.
 - [Swagger UI](http://localhost:8081/swagger-ui.html)
 - [OpenAPI JSON](http://localhost:8081/v3/api-docs)
 - [Health](http://localhost:8081/actuator/health)

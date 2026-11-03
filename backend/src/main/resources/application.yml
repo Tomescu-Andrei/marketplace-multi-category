@@ -15,6 +15,10 @@ spring:
       fail-on-trailing-tokens: true
     parser:
       strict-duplicate-detection: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 26MB
 
 springdoc:
   paths-to-match: /api/v1/**

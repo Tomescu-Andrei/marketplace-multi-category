@@ -19,6 +19,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -27,6 +28,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.math.BigDecimal;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -104,7 +108,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(5);
+        assertThat(flyway.info().applied()).hasSize(6);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -141,6 +145,84 @@ class MarketplaceApplicationTests {
                 .andExpect(jsonPath("$[0].id").value(id));
         mvc.perform(get("/api/v1/listings?limit=1&offset=1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void publishesImagesInCoverOrderAndServesThemPublicly() throws Exception {
+        var cover = new ByteArrayOutputStream();
+        var second = new ByteArrayOutputStream();
+        var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        ImageIO.write(image, "png", cover);
+        ImageIO.write(image, "jpeg", second);
+        var response = mvc.perform(multipart("/api/v1/listings/with-images").file(listingPart())
+                        .file(new MockMultipartFile("images", "cover.png", "image/png", cover.toByteArray()))
+                        .file(new MockMultipartFile("images", "second.jpg", "image/jpeg", second.toByteArray()))
+                        .with(csrf()))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.imageUrls.length()").value(2))
+                .andReturn().getResponse();
+        String path = response.getHeader("Location");
+        mvc.perform(get("/api/v1/listings"))
+                .andExpect(jsonPath("$[0].imageUrls[0]").value(path + "/images/0"));
+        mvc.perform(get(path))
+                .andExpect(jsonPath("$.imageUrls[1]").value(path + "/images/1"));
+        mvc.perform(get(path + "/images/0").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(content().bytes(cover.toByteArray()));
+        mvc.perform(get(path + "/images/1"))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                .andExpect(content().bytes(second.toByteArray()));
+    }
+
+    @Test
+    void rejectsDisguisedFilesWithoutCreatingAListing() throws Exception {
+        mvc.perform(multipart("/api/v1/listings/with-images").file(listingPart())
+                        .file(new MockMultipartFile("images", "fake.png", "image/png", new byte[]{1, 2, 3}))
+                        .with(csrf()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("images"));
+        assertThat(dsl.fetchCount(LISTINGS)).isZero();
+    }
+
+    private MockMultipartFile listingPart() {
+        return new MockMultipartFile("listing", "listing.json", "application/json",
+                VALID_LISTING.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void ownerCanEditPhotosAndDeleteButAnotherSellerCannot() throws Exception {
+        var cover = new ByteArrayOutputStream();
+        var second = new ByteArrayOutputStream();
+        var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        ImageIO.write(image, "png", cover);
+        ImageIO.write(image, "jpeg", second);
+        String path = mvc.perform(multipart("/api/v1/listings/with-images").file(listingPart())
+                        .file(new MockMultipartFile("images", "cover.png", "image/png", cover.toByteArray()))
+                        .file(new MockMultipartFile("images", "second.jpg", "image/jpeg", second.toByteArray())).with(csrf()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        String updated = VALID_LISTING.replace("Used laptop", "Updated laptop");
+        var other = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("other@example.test");
+        dsl.insertInto(USERS).set(USERS.EMAIL, "other@example.test").set(USERS.USERNAME, "other_crud")
+                .set(USERS.DISPLAY_NAME, "Other").execute();
+        mvc.perform(get("/api/v1/listings/mine").with(other))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(path).with(other).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(updated))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(path).with(other).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/listings?categoryId=2")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/listings?categoryId=1")).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(updated))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Updated laptop"))
+                .andExpect(jsonPath("$.imageUrls.length()").value(2));
+        mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, path + "/with-images")
+                        .file(new MockMultipartFile("listing", "listing.json", "application/json",
+                                updated.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("imageOrder", "order.json", "application/json", "[1]".getBytes()))
+                        .with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrls.length()").value(1));
+        mvc.perform(get(path + "/images/0")).andExpect(content().contentType(MediaType.IMAGE_JPEG));
+        mvc.perform(get("/api/v1/listings/mine")).andExpect(jsonPath("$[0].title").value("Updated laptop"));
+        mvc.perform(delete(path).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/images/0")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -261,7 +343,7 @@ class MarketplaceApplicationTests {
 
     @Test
     void unsupportedMethodsAndContentTypesKeepHttpSemantics() throws Exception {
-        mvc.perform(put("/api/v1/listings/1").with(csrf()))
+        mvc.perform(patch("/api/v1/listings/1").with(csrf()))
                 .andExpect(status().isMethodNotAllowed()).andExpect(header().exists("Allow"))
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.errors").isArray());
@@ -364,7 +446,7 @@ class MarketplaceApplicationTests {
                 .andReturn().getResponse().getContentAsString();
         var api = objectMapper.readTree(response);
         assertThat(api.at("/info/title").asText()).isEqualTo("Multi-Category Marketplace API");
-        assertThat(api.get("paths").size()).isEqualTo(9);
+        assertThat(api.get("paths").size()).isEqualTo(13);
         var paths = api.get("paths");
         assertThat(paths.get("/api/v1/categories").has("get")).isTrue();
         assertThat(paths.get("/api/v1/categories/{id}").has("get")).isTrue();

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Check, CheckCircle2, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, CheckCircle2, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
 import Field from './components/Field.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
 import { describeError } from './auth/api.js';
 import { serverFieldErrors, validate } from './auth/validation.js';
+import { EditListing, ListingCatalog, ListingDetail, ListingForm } from './listings/Listings.jsx';
 
 function Story() {
   return <aside className="story"><div className="story-top"><span className="eyebrow"><span /> MAI MULT DECÂT UN MARKETPLACE</span>
@@ -18,11 +19,21 @@ function Story() {
     <div className="story-bottom"><ShieldCheck size={21} /><p>Contul tău. Toate categoriile.<br /><span>Un singur loc de unde să începi.</span></p></div></aside>;
 }
 
-function Layout({ children }) {
+function Layout({ children, marketplace }) {
   const { user } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const registering = pathname === '/register';
-  return <div className="app-shell"><header className="site-header"><Brand /><div className="header-actions"><div className="header-note">{user ? <span className="flex items-center gap-2"><UserRound size={16} /> Contul meu</span> : <>{registering ? 'Ai deja un cont?' : 'Ești pentru prima dată aici?'} <Link to={registering ? '/login' : '/register'}>{registering ? 'Autentifică-te' : 'Creează un cont'} <ArrowUpRight size={15} /></Link></>}</div><ThemeToggle /></div></header>
+  if (marketplace) return <div className="app-shell">
+    <header className="site-header market-header"><Brand /><nav className="header-actions" aria-label="Navigare principală">
+      <Link to="/anunturi">Anunțuri</Link>
+      {user && <Link to="/anunturi/ale-mele">Anunțurile mele</Link>}
+      <Link className="primary-button header-publish" to="/anunturi/nou"><Plus size={18} aria-hidden="true" /> Publică</Link>
+      <Link to={user ? '/cont' : '/login'}>{user ? 'Contul meu' : 'Autentificare'}</Link>
+      <ThemeToggle />
+    </nav></header>
+    <main className="market-main">{children}</main>
+  </div>;
+  return <div className="app-shell"><header className="site-header"><Brand /><div className="header-actions"><div className="header-note">{user ? <span className="flex items-center gap-2"><UserRound size={16} /> Contul meu</span> : <>{registering ? 'Ai deja un cont?' : 'Ești pentru prima dată aici?'} <Link to={registering ? '/login' : '/register'} state={{ publish: state?.publish }}>{registering ? 'Autentifică-te' : 'Creează un cont'} <ArrowUpRight size={15} /></Link></>}</div><ThemeToggle /></div></header>
     <main className="auth-layout"><Story /><section className="form-side">{children}</section></main>
     <footer className="site-footer"><span>© {new Date().getFullYear()} Piața. Lucruri bune, mai departe.</span><span className="flex items-center gap-2"><LockKeyhole size={13} /> Parola ta rămâne privată</span></footer></div>;
 }
@@ -39,7 +50,8 @@ function AuthForm({ registering = false }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { document.title = `${registering ? 'Creează un cont' : 'Autentificare'} · Piața`; titleRef.current?.focus(); }, [registering]);
-  if (auth.user) return <Navigate to="/cont" replace />;
+  const destination = location.state?.publish ? '/anunturi/nou' : '/cont';
+  if (auth.user) return <Navigate to={destination} replace />;
 
   const change = (event) => {
     const { name, value } = event.target;
@@ -64,10 +76,10 @@ function AuthForm({ registering = false }) {
     try {
       if (registering) {
         await auth.register({ ...payload, displayName: values.displayName.trim() });
-        navigate('/login', { replace: true, state: { registered: true, identifier: payload.username } });
+        navigate('/login', { replace: true, state: { registered: true, identifier: payload.username, publish: location.state?.publish } });
       } else {
         await auth.login(payload);
-        navigate('/cont', { replace: true });
+        navigate(destination, { replace: true });
       }
     } catch (error) {
       const fields = serverFieldErrors(error);
@@ -93,7 +105,7 @@ function AuthForm({ registering = false }) {
       {registering && <Field label="Confirmă parola" name="confirmPassword" type="password" value={values.confirmPassword} onChange={change} error={errors.confirmPassword} autoComplete="new-password" placeholder="Introdu parola încă o dată" disabled={busy} required />}
       <button type="submit" className="primary-button" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={18} /> {registering ? 'Se creează contul…' : 'Te conectăm…'}</> : <>{registering ? 'Creează contul' : 'Intră în cont'}<ArrowRight size={19} /></>}</button>
     </form>
-    <p className="switch-form">{registering ? 'Ai deja un cont?' : 'Nu ai încă un cont?'} <Link to={registering ? '/login' : '/register'}>{registering ? 'Autentifică-te' : 'Înregistrează-te'}</Link></p>
+    <p className="switch-form">{registering ? 'Ai deja un cont?' : 'Nu ai încă un cont?'} <Link to={registering ? '/login' : '/register'} state={{ publish: location.state?.publish }}>{registering ? 'Autentifică-te' : 'Înregistrează-te'}</Link></p>
     <div className="form-assurance"><ShieldCheck size={16} /><span>Parola este protejată și nu este afișată altor utilizatori.</span></div>
   </div>;
 }
@@ -111,16 +123,39 @@ function Account() {
   return <div className="form-content account-content"><div className="account-check"><Check size={27} /></div><div className="form-kicker">EȘTI ÎN LOCUL POTRIVIT</div>
     <h2>Salut, {user.displayName}.</h2><p className="form-intro">Bine ai venit în contul tău.</p>
     {(failure || error) && <div className="notice error" role="alert">{failure || error}</div>}
+    <nav className="account-actions" aria-label="Acțiuni marketplace">
+      <Link className="primary-button" to="/anunturi/nou"><Plus size={20} aria-hidden="true" /> Publică un anunț</Link>
+      <Link className="primary-button secondary-button" to="/anunturi"><Package2 size={20} aria-hidden="true" /> Vezi anunțurile</Link>
+      <Link className="primary-button secondary-button" to="/anunturi/ale-mele"><UserRound size={20} aria-hidden="true" /> Anunțurile mele</Link>
+    </nav>
     <dl className="account-details"><div><dt><UserRound size={17} /> Nume afișat</dt><dd>{user.displayName}</dd></div><div><dt>Username</dt><dd>{user.username}</dd></div><div><dt><Mail size={17} /> E-mail</dt><dd>{user.email}</dd></div><div><dt>Membru din</dt><dd>{new Intl.DateTimeFormat('ro-RO', { dateStyle: 'long' }).format(new Date(user.createdAt))}</dd></div></dl>
     <div className="notice success"><ShieldCheck size={18} /><span>Te-ai autentificat cu succes.</span></div>
-    <button type="button" className="primary-button" onClick={leave} disabled={busy}>{busy ? <LoaderCircle className="spin" size={18} /> : <LogOut size={18} />}{busy ? 'Te deconectăm…' : 'Deconectare'}</button>
-    <button className="text-button" onClick={() => refresh()} type="button" disabled={busy}>Reîncarcă datele contului</button>
+    <div className="account-utilities">
+      <button className="text-button" type="button" onClick={leave} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16} /> : <LogOut size={16} />}{busy ? 'Te deconectăm…' : 'Deconectare'}</button>
+      <button className="text-button" onClick={() => refresh()} type="button" disabled={busy}>Reîncarcă datele contului</button>
+    </div>
   </div>;
 }
 
 export default function App() {
   const { status, error, refresh, user } = useAuth();
-  return <Layout>{status === 'loading' ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={26} /><p>Pregătim contul tău…</p></div>
-    : status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
-      : <Routes><Route path="/" element={<Navigate to={user ? '/cont' : '/login'} replace />} /><Route path="/login" element={<AuthForm key="login" />} /><Route path="/register" element={<AuthForm key="register" registering />} /><Route path="/cont" element={<Account />} /><Route path="*" element={<div className="form-content"><h2>Pagina nu a fost găsită.</h2><p className="form-intro">Te ajutăm să revii la contul tău.</p><Link className="primary-button" to="/">Înapoi la început <ArrowRight size={18} /></Link></div>} /></Routes>}</Layout>;
+  const { pathname } = useLocation();
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const marketplace = path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
+  const requiresSession = !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
+    /^\/anunturi\/[^/]+\/editeaza$/.test(path);
+  return <Layout marketplace={marketplace}>{requiresSession && status === 'loading' ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={26} /><p>Pregătim contul tău…</p></div>
+    : requiresSession && status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
+      : <Routes>
+        <Route path="/" element={<Navigate to="/anunturi" replace />} />
+        <Route path="/anunturi" element={<ListingCatalog />} />
+        <Route path="/anunturi/ale-mele" element={user ? <ListingCatalog key="mine" mine /> : <Navigate to="/login" replace />} />
+        <Route path="/anunturi/:id/editeaza" element={user ? <EditListing /> : <Navigate to="/login" replace />} />
+        <Route path="/anunturi/:id" element={<ListingDetail />} />
+        <Route path="/anunturi/nou" element={user ? <ListingForm /> : <Navigate to="/login" state={{ publish: true }} replace />} />
+        <Route path="/login" element={<AuthForm key="login" />} />
+        <Route path="/register" element={<AuthForm key="register" registering />} />
+        <Route path="/cont" element={<Account />} />
+        <Route path="*" element={<div className="form-content"><h2>Pagina nu a fost găsită.</h2><Link className="primary-button" to="/">Înapoi la început <ArrowRight size={18} /></Link></div>} />
+      </Routes>}</Layout>;
 }

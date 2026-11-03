@@ -4,9 +4,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
-import { ApiError, authApi } from './auth/api.js';
+import { ApiError, authApi, listingsApi } from './auth/api.js';
 
-vi.mock('./auth/api.js', async (original) => ({ ...await original(), authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() } }));
+vi.mock('./auth/api.js', async (original) => ({
+  ...await original(),
+  authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
+  listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
+    create: vi.fn(), update: vi.fn(), remove: vi.fn() },
+}));
 const account = { id: 2, username: 'ana.demo', email: 'seller@example.test', displayName: 'Ana', createdAt: '2026-11-01T10:00:00Z' };
 const mount = (path = '/login') => render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 
@@ -104,5 +109,75 @@ describe('authentication screens', () => {
     await screen.findByRole('heading', { name: 'Bine ai revenit.' });
     await act(async () => resolveRefresh(account));
     expect(screen.queryByRole('heading', { name: 'Salut, Ana.' })).not.toBeInTheDocument();
+  });
+});
+
+describe('listing screens', () => {
+  const electronics = { id: 1, name: 'Electronics', attributes: [
+    { code: 'brand', name: 'Brand', dataType: 'TEXT', required: true },
+    { code: 'year', name: 'Year', dataType: 'NUMBER', required: false },
+    { code: 'packaging', name: 'Original packaging', dataType: 'BOOLEAN', required: false },
+  ] };
+  const books = { id: 2, name: 'Books', attributes: [
+    { code: 'author', name: 'Author', dataType: 'TEXT', required: true },
+  ] };
+  const listing = { id: 5, categoryId: 1, title: 'Laptop', description: 'În stare bună', listingType: 'FIXED_PRICE',
+    price: 1250.5, currency: 'RON', attributes: { brand: 'Lenovo', year: 2022, packaging: false } };
+
+  beforeEach(() => {
+    listingsApi.categories.mockResolvedValue([electronics, books]);
+    listingsApi.category.mockImplementation(async (id) => Number(id) === 1 ? electronics : books);
+    listingsApi.create.mockResolvedValue(listing);
+    listingsApi.find.mockResolvedValue(listing);
+    listingsApi.list.mockResolvedValue([listing]);
+  });
+
+  it('opens a listing from the public catalog as a visitor', async () => {
+    const user = userEvent.setup();
+    mount('/');
+    await user.click(await screen.findByRole('link', { name: 'Laptop' }));
+    expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
+    expect(await screen.findByText('Original packaging')).toBeVisible();
+    expect(screen.getByText('Nu')).toBeVisible();
+  });
+
+  it('asks for confirmation before removing an owned listing', async () => {
+    authApi.me.mockResolvedValue(account);
+    listingsApi.mine.mockResolvedValueOnce([listing]).mockResolvedValueOnce([]);
+    listingsApi.remove.mockResolvedValue(null);
+    const user = userEvent.setup();
+    mount('/anunturi/ale-mele');
+    await user.click(await screen.findByRole('button', { name: 'Șterge' }));
+    expect(listingsApi.remove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Confirmă ștergerea' }));
+    expect(await screen.findByText('Nu sunt anunțuri de afișat aici.')).toBeVisible();
+    expect(listingsApi.remove).toHaveBeenCalledWith(listing.id);
+  });
+
+  it('returns to publishing after login and sends only the selected category attributes with their types', async () => {
+    authApi.login.mockResolvedValue(account);
+    const user = userEvent.setup();
+    mount('/anunturi/nou');
+    await user.type(await screen.findByLabelText('Username sau e-mail'), account.username);
+    await user.type(screen.getByLabelText('Parolă'), 'Test-password-2026!');
+    await user.click(screen.getByRole('button', { name: 'Intră în cont' }));
+
+    const category = await screen.findByLabelText('Categorie');
+    await user.selectOptions(category, '2');
+    await user.type(await screen.findByLabelText('Author'), 'Valoare veche');
+    await user.selectOptions(category, '1');
+    await user.type(await screen.findByLabelText('Brand'), 'Lenovo');
+    await user.type(screen.getByLabelText('Year'), '2022');
+    await user.selectOptions(screen.getByLabelText('Original packaging'), 'false');
+    await user.type(screen.getByLabelText('Titlu'), 'Laptop');
+    await user.type(screen.getByLabelText('Descriere'), 'În stare bună');
+    await user.type(screen.getByLabelText('Preț (RON)'), '1250.50');
+    await user.click(screen.getByRole('button', { name: 'Publică anunțul' }));
+
+    expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
+    expect(listingsApi.create).toHaveBeenCalledWith({
+      categoryId: 1, title: 'Laptop', description: 'În stare bună', listingType: 'FIXED_PRICE',
+      price: 1250.5, currency: 'RON', attributes: { brand: 'Lenovo', year: 2022, packaging: false },
+    });
   });
 });

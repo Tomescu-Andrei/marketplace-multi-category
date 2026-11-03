@@ -32,13 +32,14 @@ async function request(path, { signal, ...options } = {}) {
   }
 }
 
-async function post(path, body) {
+async function mutate(path, body, method = 'POST') {
   // Fetch a session-bound token for every mutation, including after login/logout rotations.
   const csrf = await request('/auth/csrf');
+  const multipart = body instanceof FormData;
   return request(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    method,
+    headers: { ...(multipart ? {} : { 'Content-Type': 'application/json' }), [csrf.headerName]: csrf.token },
+    ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
   });
 }
 
@@ -47,9 +48,34 @@ export const authApi = {
     try { return await request('/auth/me', options); }
     catch (error) { if (error.status === 401) return null; throw error; }
   },
-  login: (values) => post('/auth/login', values),
-  register: (values) => post('/auth/register', values),
-  logout: () => post('/auth/logout'),
+  login: (values) => mutate('/auth/login', values),
+  register: (values) => mutate('/auth/register', values),
+  logout: () => mutate('/auth/logout'),
+};
+
+export const listingsApi = {
+  list: (options, query = '') => request(`/listings${query}`, options),
+  mine: (options, query) => request(`/listings/mine${query}`, options),
+  find: (id, options) => request(`/listings/${encodeURIComponent(id)}`, options),
+  categories: (options) => request('/categories', options),
+  category: (id, options) => request(`/categories/${encodeURIComponent(id)}`, options),
+  create(values, images) {
+    if (!images?.length) return mutate('/listings', values);
+    const body = new FormData();
+    body.append('listing', new Blob([JSON.stringify(values)], { type: 'application/json' }));
+    images.forEach((image) => body.append('images', image));
+    return mutate('/listings/with-images', body);
+  },
+  update(id, values, photos) {
+    const path = `/listings/${encodeURIComponent(id)}`;
+    if (!photos) return mutate(path, values, 'PUT');
+    const body = new FormData();
+    body.append('listing', new Blob([JSON.stringify(values)], { type: 'application/json' }));
+    body.append('imageOrder', new Blob([JSON.stringify(photos.map(({ position }) => position ?? null))], { type: 'application/json' }));
+    photos.forEach(({ file }) => { if (file) body.append('images', file); });
+    return mutate(`${path}/with-images`, body, 'PUT');
+  },
+  remove: (id) => mutate(`/listings/${encodeURIComponent(id)}`, undefined, 'DELETE'),
 };
 
 export function describeError(error) {

@@ -1,4 +1,4 @@
-# React authentication interface
+# React marketplace interface
 
 ## Scope and routes
 
@@ -15,7 +15,12 @@ storage is unavailable, without persisting the choice.
 
 | Route | Behavior |
 |---|---|
-| `/` | Redirects to login or account depending on the restored server session |
+| `/` | Redirects to the public catalog |
+| `/anunturi` | Public catalog, category filter and 20 listings per page |
+| `/anunturi/:id` | Public listing detail with category attributes |
+| `/anunturi/nou` | Fixed-price listing form in RON; visitors return here after login |
+| `/anunturi/ale-mele` | Authenticated seller's listings, with edit and confirmed deletion |
+| `/anunturi/:id/editeaza` | Owner-only editing, including photo order and cover |
 | `/register` | Registration, password confirmation and field validation |
 | `/login` | Login, invalid-credential feedback and registration/logout notices |
 | `/cont` | Current account details and logout; anonymous visitors redirect to login |
@@ -89,8 +94,18 @@ Username support is validated against the real API: new usernames are unique and
 case-insensitive, and existing email-based login remains supported. The account
 screen displays username separately from display name and email.
 
-## Remaining M2 work
+## Publishing
 
-Marketplace listing pages, category filtering, listing detail UI, creation forms,
-editing/deletion and ownership checks on those future mutations are separate
-increments. This interface implements authentication/account access only.
+The form reads attribute definitions from the selected category. Required fields
+follow the definitions, optional blank fields are omitted and attribute values
+are sent as JSON strings, numbers or booleans according to their type. The server
+validates the request and assigns the authenticated seller. On success the
+interface opens the published listing.
+
+The form accepts up to five optional JPEG or PNG photos, at most 5 MB each.
+It previews selected files locally and sends the cover first in a multipart
+request to `/api/v1/listings/with-images`. The catalog shows the cover and the
+detail page shows all photos. Listings without photos use the JSON creation API.
+
+The frontend tests cover anonymous browsing and the publish flow, including
+login, category switching and typed attribute values.

@@ -12,6 +12,12 @@ M2's V4 adds nullable users.password_hash and a lower(email) unique index. Exist
 M1 users cannot log in because their hash is null; new registration stores BCrypt.
 
 V5 adds a required unique lowercase username with a 3–32 character format check.
+
+V6 stores listing photos in a separate `listing_images` table. The position
+orders the gallery, with position zero used as the cover. The listing and its
+photos are saved in one transaction. The local PostgreSQL volume persists the
+photo bytes, and catalog/detail queries read image positions without loading
+the binary data. Production object storage is planned for the cloud milestone.
 Backfill preserves account IDs/emails/hashes and uses a safe unique display name
 where possible, otherwise user_<id>. Login can distinguish email from username
 unambiguously because usernames cannot contain @.

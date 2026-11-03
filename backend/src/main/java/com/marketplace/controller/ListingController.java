@@ -15,7 +15,10 @@ import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
 import java.util.List;
@@ -33,8 +36,34 @@ public class ListingController {
     @GetMapping
     @Operation(summary = "List listings", description = "Newest first, ordered by creation time and ID. Limit: 1–100; offset: 0 or greater.")
     public List<ListingResponse> findAll(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
+                                         @RequestParam(defaultValue = "0") @Min(0) int offset,
+                                         @RequestParam(required = false) @Positive Long categoryId) {
+        return categoryId == null ? service.findAll(limit, offset) : service.findByCategory(categoryId, limit, offset);
+    }
+
+    @GetMapping("/mine")
+    public List<ListingResponse> findMine(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
                                          @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        return service.findAll(limit, offset);
+        return service.findMine(limit, offset);
+    }
+
+    @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ListingResponse update(@PathVariable @Positive long id, @RequestBody @Valid CreateListingRequest request) {
+        return service.update(id, request, null, List.of());
+    }
+
+    @PutMapping(path = "/{id}/with-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ListingResponse updateWithImages(@PathVariable @Positive long id,
+            @RequestPart("listing") @Valid CreateListingRequest request,
+            @RequestPart("imageOrder") List<Integer> imageOrder,
+            @RequestPart(name = "images", required = false) List<MultipartFile> images) {
+        return service.update(id, request, imageOrder, images == null ? List.of() : images);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable @Positive long id) {
+        service.delete(id);
     }
 
     @GetMapping("/{id}")
@@ -43,7 +72,16 @@ public class ListingController {
         return service.findById(id);
     }
 
-    @PostMapping
+    @GetMapping("/{id}/images/{position}")
+    public ResponseEntity<byte[]> findImage(@PathVariable @Positive long id,
+                                           @PathVariable @Min(0) @Max(4) int position) {
+        var image = service.findImage(id, position);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.noCache()).header("X-Content-Type-Options", "nosniff")
+                .body(image.content());
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Create a listing", description = "The authenticated user is the seller. FIXED_PRICE requires a positive price. "
             + "AUCTION accepts a null price and stores metadata only. Attribute codes and JSON scalar types must match the category definitions.")
     @ApiResponse(responseCode = "201", description = "Listing created",
@@ -57,7 +95,18 @@ public class ListingController {
                      "attributes":{"brand":"Lenovo","year":2022,"original_packaging":false}}
                     """)))
             @RequestBody @Valid CreateListingRequest request) {
-        var listing = service.create(request);
+        return created(service.create(request));
+    }
+
+    @PostMapping(path = "/with-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Create a listing with up to five JPEG or PNG images, cover first")
+    public ResponseEntity<ListingResponse> createWithImages(
+            @RequestPart("listing") @Valid CreateListingRequest request,
+            @RequestPart("images") List<MultipartFile> images) {
+        return created(service.create(request, images));
+    }
+
+    private ResponseEntity<ListingResponse> created(ListingResponse listing) {
         return ResponseEntity.created(URI.create("/api/v1/listings/" + listing.id())).body(listing);
     }
 }
