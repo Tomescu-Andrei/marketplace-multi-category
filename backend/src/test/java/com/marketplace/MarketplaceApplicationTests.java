@@ -188,6 +188,26 @@ class MarketplaceApplicationTests {
     }
 
     @Test
+    void combinesTitleCategoryAndPriceBeforeSortingAndPaginating() throws Exception {
+        for (String title : java.util.List.of("Laptop low", "LAPTOP high", "Laptop EUR", "Other item")) {
+            var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+            body.put("title", title);
+            body.put("price", title.endsWith("low") ? 100 : 200);
+            if (title.endsWith("EUR")) body.put("currency", "EUR");
+            mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsBytes(body)))
+                    .andExpect(status().isCreated());
+        }
+        mvc.perform(get("/api/v1/listings?q=laptop&categoryId=1&minPrice=100&maxPrice=200&sort=PRICE_DESC&limit=1&offset=1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Laptop low"));
+        mvc.perform(get("/api/v1/listings?q=laptop&categoryId=2&sort=PRICE_ASC"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/listings").param("q", "%"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/listings?minPrice=200&maxPrice=100")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void ownerCanEditPhotosAndDeleteButAnotherSellerCannot() throws Exception {
         var cover = new ByteArrayOutputStream();
         var second = new ByteArrayOutputStream();

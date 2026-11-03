@@ -8,19 +8,23 @@ import com.marketplace.dto.CreateListingRequest;
 import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
 import com.marketplace.dto.ListingType;
+import com.marketplace.dto.ListingSort;
 import com.marketplace.jooq.tables.records.ListingsRecord;
 import org.jooq.DSLContext;
 import org.jooq.Condition;
 import org.jooq.JSONB;
+import org.jooq.SortField;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static com.marketplace.jooq.Tables.LISTING_IMAGES;
+import static org.jooq.impl.DSL.noCondition;
 
 @Repository
 public class ListingRepository {
@@ -32,20 +36,31 @@ public class ListingRepository {
         this.objectMapper = objectMapper;
     }
 
-    public List<ListingResponse> findAll(int limit, int offset) {
-        return findAll(limit, offset, org.jooq.impl.DSL.noCondition());
-    }
-
-    public List<ListingResponse> findByCategory(long categoryId, int limit, int offset) {
-        return findAll(limit, offset, LISTINGS.CATEGORY_ID.eq(categoryId));
+    public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
+                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort) {
+        Condition filter = noCondition();
+        if (categoryId != null) filter = filter.and(LISTINGS.CATEGORY_ID.eq(categoryId));
+        if (title != null && !title.isBlank()) filter = filter.and(LISTINGS.TITLE.containsIgnoreCase(title.strip()));
+        if (minPrice != null) filter = filter.and(LISTINGS.PRICE.ge(minPrice));
+        if (maxPrice != null) filter = filter.and(LISTINGS.PRICE.le(maxPrice));
+        if (minPrice != null || maxPrice != null || sort == ListingSort.PRICE_ASC || sort == ListingSort.PRICE_DESC) {
+            filter = filter.and(LISTINGS.CURRENCY.eq("RON")).and(LISTINGS.PRICE.isNotNull());
+        }
+        var order = switch (sort) {
+            case NEWEST -> List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc());
+            case OLDEST -> List.of(LISTINGS.CREATED_AT.asc(), LISTINGS.ID.asc());
+            case PRICE_ASC -> List.of(LISTINGS.PRICE.asc(), LISTINGS.ID.desc());
+            case PRICE_DESC -> List.of(LISTINGS.PRICE.desc(), LISTINGS.ID.desc());
+        };
+        return findAll(limit, offset, filter, order);
     }
 
     public List<ListingResponse> findBySeller(long sellerId, int limit, int offset) {
-        return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId));
+        return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId), List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()));
     }
 
-    private List<ListingResponse> findAll(int limit, int offset, Condition filter) {
-        var rows = dsl.selectFrom(LISTINGS).where(filter).orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc())
+    private List<ListingResponse> findAll(int limit, int offset, Condition filter, List<? extends SortField<?>> order) {
+        var rows = dsl.selectFrom(LISTINGS).where(filter).orderBy(order)
                 .limit(limit).offset(offset).fetch();
         if (rows.isEmpty()) return List.of();
         var positions = dsl.select(LISTING_IMAGES.LISTING_ID, LISTING_IMAGES.POSITION)

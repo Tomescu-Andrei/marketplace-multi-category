@@ -5,6 +5,7 @@ import com.marketplace.dto.CreateListingRequest;
 import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
 import com.marketplace.dto.ListingType;
+import com.marketplace.dto.ListingSort;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.repository.ListingRepository;
@@ -16,6 +17,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,12 +41,12 @@ public class ListingService {
         this.currentUser = currentUser;
     }
 
-    public List<ListingResponse> findAll(int limit, int offset) {
-        return repository.findAll(limit, offset);
-    }
-
-    public List<ListingResponse> findByCategory(long categoryId, int limit, int offset) {
-        return repository.findByCategory(categoryId, limit, offset);
+    public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
+                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new InvalidListingException("maxPrice", "Prețul maxim trebuie să fie cel puțin egal cu prețul minim.");
+        }
+        return repository.search(limit, offset, categoryId, title, minPrice, maxPrice, sort);
     }
 
     public List<ListingResponse> findMine(int limit, int offset) {

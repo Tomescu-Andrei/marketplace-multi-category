@@ -182,6 +182,18 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .listing-cover { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; margin-bottom: 14px; }
 .listing-gallery { display: grid; gap: 12px; margin: 20px 0; }
 .listing-gallery img { width: 100%; max-height: 520px; object-fit: contain; background: var(--market-field); border-radius: 10px; }
+.gallery-main { display: block; position: relative; width: 100%; }
+.gallery-main img { aspect-ratio: 4 / 3; }
+.gallery-main span { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px; background: #182820; color: white; }
+.gallery-thumbnails { display: flex; gap: 8px; flex-wrap: wrap; }
+.gallery-thumbnails button { width: clamp(48px, 12vw, 80px); padding: 2px; border: 2px solid transparent; border-radius: 8px; }
+.gallery-thumbnails button[aria-pressed="true"] { border-color: currentColor; }
+.gallery-thumbnails img { aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.gallery-dialog { margin: auto; width: min(940px, 96vw); max-height: 96dvh; padding: 12px; background: var(--market-panel); color: inherit; border: 1px solid var(--market-border); border-radius: 14px; }
+.gallery-dialog::backdrop { background: #0b150ee0; }
+.gallery-dialog img { max-height: 78dvh; }
+.gallery-controls { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 8px; }
+.gallery-controls button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--market-border); border-radius: 8px; }
 .listing-photos { border-top: 1px solid var(--market-border); margin: 24px 0; padding-top: 12px; }
 .listing-photos legend { padding-right: 12px; margin: 0; }
 .photo-picker { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 750; }
@@ -198,7 +210,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .photo-grid li { display: grid; align-content: start; gap: 6px; font-size: 13px; }
 .photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
 
-.catalog-filter { max-width: 320px; }
+.catalog-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; align-items: start; margin-bottom: 24px; }
+.catalog-filter .field, .catalog-filter .listing-actions { margin: 0; }
+.catalog-filter .listing-actions { grid-column: 1 / -1; }
 .catalog-filter select { width: 100%; padding: 11px; border: 1px solid var(--market-border); border-radius: 8px; background: var(--market-field); }
 .listing-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .listing-actions .primary-button { width: auto; margin: 0; }

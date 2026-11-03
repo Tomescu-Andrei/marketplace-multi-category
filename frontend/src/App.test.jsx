@@ -141,6 +141,31 @@ describe('listing screens', () => {
     expect(screen.getByText('Nu')).toBeVisible();
   });
 
+  it('combines catalog filters in the same request', async () => {
+    const user = userEvent.setup();
+    mount('/anunturi');
+    await user.type(await screen.findByLabelText('Caută după titlu'), 'laptop');
+    await screen.findByRole('option', { name: 'Electronics' });
+    await user.selectOptions(screen.getByLabelText('Categorie'), '1');
+    await user.type(screen.getByLabelText('Preț minim (RON)'), '100');
+    await user.selectOptions(screen.getByLabelText('Sortează după'), 'PRICE_ASC');
+    await user.click(screen.getByRole('button', { name: 'Caută' }));
+    const [, query] = listingsApi.list.mock.calls.at(-1);
+    expect(Object.fromEntries(new URLSearchParams(query))).toEqual({
+      q: 'laptop', categoryId: '1', minPrice: '100', sort: 'PRICE_ASC', limit: '21', offset: '0',
+    });
+  });
+
+  it('uses the cover first and switches the large photo from the thumbnails', async () => {
+    listingsApi.find.mockResolvedValue({ ...listing, imageUrls: ['/cover.png', '/back.png'] });
+    const user = userEvent.setup();
+    mount('/anunturi/5');
+    expect(await screen.findByRole('button', { name: 'Mărește poza 1' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Arată poza 2' }));
+    expect(screen.getByRole('button', { name: 'Mărește poza 2' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Arată poza 2' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('asks for confirmation before removing an owned listing', async () => {
     authApi.me.mockResolvedValue(account);
     listingsApi.mine.mockResolvedValueOnce([listing]).mockResolvedValueOnce([]);

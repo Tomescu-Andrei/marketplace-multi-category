@@ -2,6 +2,7 @@ package com.marketplace.controller;
 
 import com.marketplace.dto.CreateListingRequest;
 import com.marketplace.dto.ListingResponse;
+import com.marketplace.dto.ListingSort;
 import com.marketplace.service.ListingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -21,7 +22,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.math.BigDecimal;
 import java.util.List;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api/v1/listings")
@@ -34,11 +39,15 @@ public class ListingController {
     }
 
     @GetMapping
-    @Operation(summary = "List listings", description = "Newest first, ordered by creation time and ID. Limit: 1–100; offset: 0 or greater.")
+    @Operation(summary = "Search listings", description = "Title search is case insensitive. Price bounds and price sorting apply to listings with a price in RON.")
     public List<ListingResponse> findAll(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
                                          @RequestParam(defaultValue = "0") @Min(0) int offset,
-                                         @RequestParam(required = false) @Positive Long categoryId) {
-        return categoryId == null ? service.findAll(limit, offset) : service.findByCategory(categoryId, limit, offset);
+                                         @RequestParam(required = false) @Positive Long categoryId,
+                                         @RequestParam(required = false) @Size(max = 200) String q,
+                                         @RequestParam(required = false) @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal minPrice,
+                                         @RequestParam(required = false) @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal maxPrice,
+                                         @RequestParam(defaultValue = "NEWEST") ListingSort sort) {
+        return service.search(limit, offset, categoryId, q, minPrice, maxPrice, sort);
     }
 
     @GetMapping("/mine")

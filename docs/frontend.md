@@ -16,8 +16,8 @@ storage is unavailable, without persisting the choice.
 | Route | Behavior |
 |---|---|
 | `/` | Redirects to the public catalog |
-| `/anunturi` | Public catalog, category filter and 20 listings per page |
-| `/anunturi/:id` | Public listing detail with category attributes |
+| `/anunturi` | Public catalog with title search, category, RON price range, sorting and 20 listings per page |
+| `/anunturi/:id` | Public listing detail with category attributes, photo thumbnails and enlarged view |
 | `/anunturi/nou` | Fixed-price listing form in RON; visitors return here after login |
 | `/anunturi/ale-mele` | Authenticated seller's listings, with edit and confirmed deletion |
 | `/anunturi/:id/editeaza` | Owner-only editing, including photo order and cover |

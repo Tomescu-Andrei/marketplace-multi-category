@@ -4,6 +4,7 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { describeError, listingsApi } from '../auth/api.js';
 import ListingPhotos from './ListingPhotos.jsx';
+import ListingGallery from './ListingGallery.jsx';
 
 function useResource(load, id) {
   const [result, setResult] = useState(null);
@@ -45,16 +46,34 @@ function formatPrice({ price, currency }) {
 
 export function ListingCatalog({ mine = false }) {
   const [page, setPage] = useState(0);
-  const [categoryId, setCategoryId] = useState('');
+  const [filters, setFilters] = useState({});
+  const [filterError, setFilterError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
   const categories = useResource(mine ? emptyCategory : loadCategories);
-  const query = new URLSearchParams({ limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE });
-  if (categoryId) query.set('categoryId', categoryId);
+  const query = new URLSearchParams({ ...filters, limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE });
   const listings = useResource(mine ? loadMine : loadCatalog, `?${query}`);
   const heading = mine ? 'Anunțurile mele' : 'Anunțuri';
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
+
+  function applyFilters(event) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const min = values.get('minPrice');
+    const max = values.get('maxPrice');
+    if (min !== '' && max !== '' && Number(min) > Number(max)) {
+      setFilterError('Prețul maxim trebuie să fie cel puțin egal cu prețul minim.');
+      return;
+    }
+    const next = {};
+    for (const [name, value] of values) {
+      if (value.trim()) next[name] = value.trim();
+    }
+    setFilters(next);
+    setFilterError('');
+    setPage(0);
+  }
 
   async function remove() {
     setBusy(true);
@@ -76,16 +95,36 @@ export function ListingCatalog({ mine = false }) {
       <div><h1>{heading}</h1><p>{mine ? 'Editează sau șterge anunțurile publicate de tine.' : 'Cele mai noi anunțuri din Piața.'}</p></div>
       <Link className="primary-button" to="/anunturi/nou">Publică un anunț</Link>
     </div>
-    {!mine && <Resource result={categories}>{(items) => <div className="field catalog-filter">
-      <label htmlFor="catalog-category">Filtrează după categorie</label>
-      <select id="catalog-category" value={categoryId} onChange={(event) => {
-        setCategoryId(event.target.value);
-        setPage(0);
-      }}>
-        <option value="">Toate categoriile</option>
-        {items.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </select>
-    </div>}</Resource>}
+    {!mine && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
+      setFilters({});
+      setFilterError('');
+      setPage(0);
+    }}>
+      <Field label="Caută după titlu" name="q" type="search" maxLength={200} placeholder="De exemplu, laptop" />
+      <div className="field">
+        <label htmlFor="catalog-category">Categorie</label>
+        <select id="catalog-category" name="categoryId" disabled={!categories.data}>
+          <option value="">Toate categoriile</option>
+          {categories.data?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        {categories.error && <button className="market-link" type="button" onClick={categories.retry}>Reîncarcă categoriile</button>}
+      </div>
+      <Field label="Preț minim (RON)" name="minPrice" type="number" min="0" max="999999999999.99" step="0.01" />
+      <Field label="Preț maxim (RON)" name="maxPrice" type="number" min="0" max="999999999999.99" step="0.01" error={filterError} />
+      <div className="field">
+        <label htmlFor="catalog-sort">Sortează după</label>
+        <select id="catalog-sort" name="sort">
+          <option value="NEWEST">Cele mai noi</option>
+          <option value="OLDEST">Cele mai vechi</option>
+          <option value="PRICE_ASC">Preț crescător (RON)</option>
+          <option value="PRICE_DESC">Preț descrescător (RON)</option>
+        </select>
+      </div>
+      <div className="listing-actions">
+        <button className="primary-button" type="submit">Caută</button>
+        <button className="market-link" type="reset">Resetează filtrele</button>
+      </div>
+    </form>}
     <Resource result={listings}>{(items) => <>
       {items.length ? <ul className="listing-grid">
       {items.slice(0, PAGE_SIZE).map((listing) => <li key={listing.id} className="market-panel">
@@ -131,9 +170,7 @@ export function ListingDetail() {
     <Resource result={listing}>{(item) => <article className="market-panel listing-detail">
       <h1>{item.title}</h1>
       <p><strong>{formatPrice(item)}</strong> · {item.listingType === 'AUCTION' ? 'Licitație' : 'Preț fix'}</p>
-      {item.imageUrls?.length > 0 && <div className="listing-gallery">
-        {item.imageUrls.map((url, index) => <img key={url} src={url} alt={`${item.title} — poza ${index + 1}`} loading={index ? 'lazy' : undefined} />)}
-      </div>}
+      {item.imageUrls?.length > 0 && <ListingGallery key={item.id} title={item.title} images={item.imageUrls} />}
       <p className="listing-description">{item.description}</p>
       <ListingAttributes listing={item} />
     </article>}</Resource>
