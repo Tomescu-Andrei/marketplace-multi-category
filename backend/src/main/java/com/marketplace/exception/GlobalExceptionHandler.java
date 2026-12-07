@@ -45,6 +45,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 List.of(new ValidationError(exception.getField(), exception.getMessage())), request);
     }
 
+    @ExceptionHandler(InvalidAuctionException.class)
+    ResponseEntity<Object> invalidAuction(InvalidAuctionException exception, WebRequest request) {
+        return respond(exception, HttpStatus.BAD_REQUEST, "INVALID_AUCTION", exception.getMessage(),
+                List.of(new ValidationError(exception.getField(), exception.getMessage())), request);
+    }
+
+    @ExceptionHandler(AuctionConflictException.class)
+    ResponseEntity<Object> auctionConflict(AuctionConflictException exception, WebRequest request) {
+        return respond(exception, HttpStatus.CONFLICT, "AUCTION_CONFLICT", exception.getMessage(), List.of(), request);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<Object> dataConflict(DataIntegrityViolationException exception, WebRequest request) {
         logger.warn("Database integrity conflict", exception);

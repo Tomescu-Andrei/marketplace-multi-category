@@ -92,7 +92,7 @@ public class ListingController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Create a listing", description = "The authenticated user is the seller. FIXED_PRICE requires a positive price. "
-            + "AUCTION accepts a null price and stores metadata only. Attribute codes and JSON scalar types must match the category definitions.")
+            + "AUCTION requires start/end times, a starting price and minimum increment. Attribute codes and JSON scalar types must match the category definitions.")
     @ApiResponse(responseCode = "201", description = "Listing created",
             headers = @Header(name = "Location", description = "Relative URL of the created listing", schema = @Schema(type = "string")),
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ListingResponse.class)))

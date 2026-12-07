@@ -4,8 +4,59 @@ Multi-category marketplace for the Research Industry Projects course.
 M1 is verified. M2 provides registration, session login/logout, public listing pages
 and authenticated publishing through the React interface. Sellers can edit and
 delete their own listings, and visitors can filter the paginated catalog by category.
+M3 adds scheduled auctions, concurrent bid validation, bid history and live updates.
+
+M4 exposes `POST /api/v1/valuations/handheld` for signed-in users. Send the session
+cookie and current `X-CSRF-TOKEN` header as for listing creation. Example JSON:
+
+```json
+{"deviceBrand":"Honor","os":"Android","screenSizeCm":15.32,"supports4g":true,
+ "supports5g":false,"rearCameraMp":13,"frontCameraMp":8,"storageGb":64,"ramGb":4,
+ "batteryMah":5000,"weightGrams":185,"releaseYear":2020,"daysUsed":344,
+ "normalizedNewPrice":4.770176021}
+```
+
+The response contains `modelVersion` (`handheld-v1`) and `normalizedUsedPrice`
+(approximately 4.485116 for this example). Brand and OS use dataset spelling.
+Brand, OS and both connectivity flags are required. Omit unknown numeric
+attributes to use training medians. Supply the reference new price only when
+available on the dataset scale. The result uses that study's normalized used-price
+scale. See the [research proposal](docs/research-proposal.md) for evaluation and units.
+
+## Refurbished laptop estimates
+
+Refurbished laptops also have an authenticated valuation endpoint,
+`POST /api/v1/valuations/laptop`, using the same session and CSRF header.
+Example body:
+
+```json
+{"brand":"Lenovo","model":"IdeaPad","cpu":"Intel Core i7","ramGb":16,"storageGb":512,
+ "storageType":"SSD","screenInches":15.6,"touchscreen":false}
+```
+
+The estimate is approximately 953.71 on the Spanish retailer dataset's
+`Final Price` scale. GPU and storage type may be omitted. The model learns
+listed prices for refurbished offers. Its source CSV has no currency column.
+To reproduce the model run `python research/train_laptops.py PATH_TO_CSV` with
+NumPy and the [pinned CSV](https://huggingface.co/datasets/Santhoshwar2204/laptop/blob/2314c09742220d7376a4895eedb22eceb75c1188/laptops.csv).
+The [experiment report](research/laptop-experiment.json) includes the source checksum,
+exclusions and results on held-out configurations.
 
 ## Run everything in Docker
+
+Game console listings support fixed prices and auctions. Select **Console de jocuri**
+when publishing, enter the edition, condition, controller count and packaging, then
+open **Estimare de preț** on the listing. The authenticated endpoint
+`POST /api/v1/valuations/console/{listingId}` estimates local asking prices from
+up to five nearest active fixed-price listings of the same model, condition and
+currency, excluding the subject listing. It requires three comparable listings.
+With fewer examples, supported working models show a dated US loose-console guide
+in USD; unsupported cases return insufficient data. Local accuracy has yet to be
+evaluated on completed sales.
+
+Guide sources (7 December 2026): [PS5](https://www.pricecharting.com/console/playstation-5?genre-name=systems),
+[Xbox](https://www.pricecharting.com/search-products?q=console&type=prices) and
+[Switch](https://www.pricecharting.com/console/nintendo-switch?genre-name=systems).
 
 Requirements: Docker Desktop with Linux containers and Compose v2. No host Java,
 Maven or Python is needed. From the repository root:
@@ -114,6 +165,7 @@ session storage is needed before deploying multiple instances.
 - [Database design](docs/database-design.md)
 - [Authentication](docs/authentication.md)
 - [Frontend](docs/frontend.md): screens, proxy, validation, tests and Docker workflow.
+- [Auctions](docs/auctions.md): lifecycle, bidding API, concurrency and WebSocket events.
 - [API errors](docs/api-errors.md)
 - [Testing and demo](docs/testing.md)
 - [M1 verification report](docs/m1-verification.md)

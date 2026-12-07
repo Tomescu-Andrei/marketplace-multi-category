@@ -26,6 +26,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import javax.sql.DataSource;
+import java.util.List;
 import java.sql.SQLException;
 import java.math.BigDecimal;
 import java.awt.image.BufferedImage;
@@ -38,7 +39,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static com.marketplace.jooq.Tables.USERS;
+import static com.marketplace.jooq.Tables.AUCTIONS;
+import static com.marketplace.jooq.Tables.BIDS;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -76,8 +80,12 @@ class MarketplaceApplicationTests {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.marketplace.service.AuctionService auctionService;
+
     @BeforeEach
     void clearListings() {
+        dsl.deleteFrom(AUCTIONS).execute();
         dsl.deleteFrom(LISTINGS).execute();
     }
 
@@ -108,14 +116,39 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(6);
+        assertThat(flyway.info().applied()).hasSize(8);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
+    }
+
+    @Test
+    void consoleUsesGuideThenThreeLocalComparablesExcludingItsOwnPrice() throws Exception {
+        long category = dsl.select(com.marketplace.jooq.Tables.CATEGORIES.ID)
+                .from(com.marketplace.jooq.Tables.CATEGORIES)
+                .where(com.marketplace.jooq.Tables.CATEGORIES.SLUG.eq("game-consoles")).fetchSingle().value1();
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        body.put("categoryId", category).put("price", 9000);
+        body.putObject("attributes").put("console_model", "PS5 Disc").put("console_condition", "Bună")
+                .put("controller_count", 1).put("original_packaging", true);
+        var result = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString())).andExpect(status().isCreated()).andReturn();
+        long id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+        String path = "/api/v1/valuations/console/" + id;
+        mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.basis").value("US_LOOSE_GUIDE")).andExpect(jsonPath("$.currency").value("USD"));
+        for (int price : List.of(1800, 2000, 2200)) {
+            body.put("price", price);
+            mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(body.toString())).andExpect(status().isCreated());
+        }
+        mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.currency").value("RON")).andExpect(jsonPath("$.amount").value(2000.0))
+                .andExpect(jsonPath("$.comparableCount").value(3));
     }
 
     @Test
     void categoriesContainTheirAttributeDefinitions() throws Exception {
         mvc.perform(get("/api/v1/categories"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].slug").value("electronics"));
         mvc.perform(get("/api/v1/categories/1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.attributes.length()").value(3))
@@ -246,11 +279,163 @@ class MarketplaceApplicationTests {
     }
 
     @Test
-    void auctionMetadataAllowsNoPriceWithoutImplementingBidding() throws Exception {
-        var body = VALID_LISTING.replace("FIXED_PRICE", "AUCTION").replace("1250.50", "null");
-        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+    void auctionListingStoresTermsAndStartsWithNoBids() throws Exception {
+        var body = auctionListingBody(100, null, 5);
+        var response = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.listingType").value("AUCTION"))
-                .andExpect(jsonPath("$.price").doesNotExist());
+                .andExpect(jsonPath("$.price").doesNotExist()).andReturn().getResponse().getContentAsString();
+        long listingId = objectMapper.readTree(response).get("id").longValue();
+        mvc.perform(get("/api/v1/listings/" + listingId + "/auction"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.startingPrice").value(100))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+    }
+
+    @Test
+    void auctionAcceptsValidBidsEnforcesIncrementAndDeterminesWinnerAtClose() throws Exception {
+        long listingId = createAuctionListing();
+        mvc.perform(get("/api/v1/listings/" + listingId + "/auction"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+
+        String bidderEmail = "bidder-" + java.util.UUID.randomUUID() + "@example.com";
+        long bidderId = dsl.insertInto(USERS).set(USERS.USERNAME, "bidder_" + java.util.UUID.randomUUID().toString().substring(0, 8))
+                .set(USERS.EMAIL, bidderEmail).set(USERS.DISPLAY_NAME, "Bidder").returning(USERS.ID).fetchSingle().getId();
+        String bidsPath = "/api/v1/listings/" + listingId + "/auction/bids";
+        mvc.perform(post(bidsPath).with(user(bidderEmail)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":100}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.bidderId").value(bidderId));
+        mvc.perform(post(bidsPath).with(user(bidderEmail)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":109.99}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUCTION_CONFLICT"));
+        mvc.perform(post(bidsPath).with(user(bidderEmail)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":150}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get(bidsPath)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+
+        var closedAt = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusSeconds(1);
+        dsl.update(AUCTIONS).set(AUCTIONS.STARTS_AT, closedAt.minusMinutes(1)).set(AUCTIONS.ENDS_AT, closedAt)
+                .where(AUCTIONS.LISTING_ID.eq(listingId)).execute();
+        mvc.perform(get("/api/v1/listings/" + listingId + "/auction"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"))
+                .andExpect(jsonPath("$.winnerId").value(bidderId)).andExpect(jsonPath("$.currentPrice").value(150));
+        mvc.perform(get("/api/v1/listings/" + listingId)).andExpect(jsonPath("$.status").value("SOLD"));
+    }
+
+    @Test
+    void auctionRejectsInvalidReserveAndSellerBids() throws Exception {
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(auctionListingBody(100, 90, 5)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_LISTING"));
+        long listingId = createAuctionListing();
+        mvc.perform(post("/api/v1/listings/" + listingId + "/auction/bids").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":100}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUCTION_CONFLICT"));
+    }
+
+    @Test
+    void updatingAFixedPriceListingCannotCreateAnAuctionWithoutTermsStored() throws Exception {
+        var created = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_LISTING))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long listingId = objectMapper.readTree(created).get("id").asLong();
+        String path = "/api/v1/listings/" + listingId;
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(auctionListingBody(100, null, 5)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("listingType"));
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.listingType").value("FIXED_PRICE"));
+    }
+
+    @Test
+    void sellerCannotCancelAnAuctionAfterItsStartTime() throws Exception {
+        long listingId = createAuctionListing();
+        dsl.update(AUCTIONS).set(AUCTIONS.STATUS, "SCHEDULED")
+                .set(AUCTIONS.STARTS_AT, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1))
+                .where(AUCTIONS.LISTING_ID.eq(listingId)).execute();
+        mvc.perform(post("/api/v1/listings/" + listingId + "/auction/cancel").with(csrf()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUCTION_CONFLICT"));
+    }
+
+    @Test
+    void sellerCanCancelAScheduledAuctionBeforeItOpens() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(auctionListingBody(100, null, 5));
+        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        body.put("startsAt", now.plusMinutes(5).toString());
+        body.put("endsAt", now.plusMinutes(10).toString());
+        var response = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long listingId = objectMapper.readTree(response).get("id").longValue();
+        mvc.perform(get("/api/v1/listings/" + listingId + "/auction"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SCHEDULED"));
+        mvc.perform(post("/api/v1/listings/" + listingId + "/auction/cancel").with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/listings/" + listingId + "/auction"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        mvc.perform(get("/api/v1/listings/" + listingId)).andExpect(jsonPath("$.status").value("CLOSED"));
+    }
+
+    @Test
+    void simultaneousBidsAreCheckedSeriallyAgainstTheLatestBid() throws Exception {
+        long listingId = createAuctionListing();
+        String firstEmail = "first-" + java.util.UUID.randomUUID() + "@example.com";
+        String secondEmail = "second-" + java.util.UUID.randomUUID() + "@example.com";
+        dsl.insertInto(USERS).set(USERS.USERNAME, "first_" + java.util.UUID.randomUUID().toString().substring(0, 8))
+                .set(USERS.EMAIL, firstEmail).set(USERS.DISPLAY_NAME, "First bidder").execute();
+        dsl.insertInto(USERS).set(USERS.USERNAME, "second_" + java.util.UUID.randomUUID().toString().substring(0, 8))
+                .set(USERS.EMAIL, secondEmail).set(USERS.DISPLAY_NAME, "Second bidder").execute();
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> tryConcurrentBid(firstEmail, listingId, ready, start));
+            var second = executor.submit(() -> tryConcurrentBid(secondEmail, listingId, ready, start));
+            ready.await();
+            start.countDown();
+            assertThat(first.get()).isNotEqualTo(second.get());
+            assertThat(dsl.fetchCount(BIDS)).isEqualTo(1);
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private boolean tryConcurrentBid(String email, long listingId, java.util.concurrent.CountDownLatch ready,
+            java.util.concurrent.CountDownLatch start) {
+        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                email, "test", java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        try {
+            ready.countDown();
+            start.await();
+            auctionService.placeBid(listingId, new BigDecimal("110.00"));
+            return true;
+        } catch (com.marketplace.exception.AuctionConflictException expected) {
+            return false;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    private long createAuctionListing() throws Exception {
+        var response = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(auctionListingBody(100, 150, 10)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").longValue();
+    }
+
+    private String auctionListingBody(int startingPrice, Integer reservePrice, int increment) throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(
+                VALID_LISTING.replace("FIXED_PRICE", "AUCTION").replace("1250.50", "null"));
+        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        body.put("startsAt", now.toString());
+        body.put("endsAt", now.plusMinutes(10).toString());
+        body.put("startingPrice", startingPrice);
+        body.put("minimumIncrement", increment);
+        if (reservePrice != null) body.put("reservePrice", reservePrice);
+        return objectMapper.writeValueAsString(body);
     }
 
     @ParameterizedTest
@@ -466,12 +651,18 @@ class MarketplaceApplicationTests {
                 .andReturn().getResponse().getContentAsString();
         var api = objectMapper.readTree(response);
         assertThat(api.at("/info/title").asText()).isEqualTo("Multi-Category Marketplace API");
-        assertThat(api.get("paths").size()).isEqualTo(13);
         var paths = api.get("paths");
         assertThat(paths.get("/api/v1/categories").has("get")).isTrue();
         assertThat(paths.get("/api/v1/categories/{id}").has("get")).isTrue();
         assertThat(paths.get("/api/v1/listings/{id}").has("get")).isTrue();
         assertThat(paths.get("/api/v1/listings").has("get")).isTrue();
+        assertThat(paths.path("/api/v1/listings/{listingId}/auction").has("get")).isTrue();
+        assertThat(paths.path("/api/v1/listings/{listingId}/auction/bids").has("get")).isTrue();
+        assertThat(paths.path("/api/v1/listings/{listingId}/auction/bids").has("post")).isTrue();
+        assertThat(paths.path("/api/v1/listings/{listingId}/auction/cancel").has("post")).isTrue();
+        assertThat(paths.path("/api/v1/valuations/console/{listingId}").has("post")).isTrue();
+        assertThat(paths.path("/api/v1/valuations/handheld").has("post")).isTrue();
+        assertThat(paths.path("/api/v1/valuations/laptop").has("post")).isTrue();
         var create = paths.get("/api/v1/listings").get("post");
         assertThat(create.at("/responses/201/headers/Location").isMissingNode()).isFalse();
         assertThat(create.at("/responses/400/$ref").asText()).isEqualTo("#/components/responses/BadRequest");

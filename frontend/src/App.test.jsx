@@ -101,10 +101,14 @@ describe('authentication screens', () => {
   });
   it('does not restore an old session from a delayed refresh after logout', async () => {
     let resolveRefresh;
-    authApi.me.mockResolvedValueOnce(account).mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }));
-    const user = userEvent.setup(); mount('/cont');
-    await screen.findByRole('heading', { name: 'Salut, Ana.' });
-    fireEvent(window, new Event('focus'));
+    const pendingRefresh = new Promise((resolve) => { resolveRefresh = resolve; });
+    authApi.me.mockResolvedValue(account);
+    const user = userEvent.setup();
+    await act(async () => { mount('/cont'); });
+    expect(screen.getByRole('heading', { name: 'Salut, Ana.' })).toBeVisible();
+    authApi.me.mockReturnValue(pendingRefresh);
+    fireEvent.focus(window);
+    expect(authApi.me).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole('button', { name: 'Deconectare' }));
     await screen.findByRole('heading', { name: 'Bine ai revenit.' });
     await act(async () => resolveRefresh(account));

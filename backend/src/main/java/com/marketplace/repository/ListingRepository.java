@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static com.marketplace.jooq.Tables.LISTING_IMAGES;
+import static com.marketplace.jooq.Tables.AUCTIONS;
 import static org.jooq.impl.DSL.noCondition;
 
 @Repository
@@ -66,12 +67,16 @@ public class ListingRepository {
         var positions = dsl.select(LISTING_IMAGES.LISTING_ID, LISTING_IMAGES.POSITION)
                 .from(LISTING_IMAGES).where(LISTING_IMAGES.LISTING_ID.in(rows.getValues(LISTINGS.ID)))
                 .orderBy(LISTING_IMAGES.POSITION).fetchGroups(LISTING_IMAGES.LISTING_ID, LISTING_IMAGES.POSITION);
-        return rows.map(row -> toResponse(row, positions.getOrDefault(row.getId(), List.of())));
+        var startingPrices = dsl.select(AUCTIONS.LISTING_ID, AUCTIONS.STARTING_PRICE).from(AUCTIONS)
+                .where(AUCTIONS.LISTING_ID.in(rows.getValues(LISTINGS.ID)))
+                .fetchMap(AUCTIONS.LISTING_ID, AUCTIONS.STARTING_PRICE);
+        return rows.map(row -> toResponse(row, positions.getOrDefault(row.getId(), List.of()), startingPrices.get(row.getId())));
     }
 
     public Optional<ListingResponse> findById(long id) {
         return dsl.selectFrom(LISTINGS).where(LISTINGS.ID.eq(id))
-                .fetchOptional(row -> toResponse(row, imagePositions(id)));
+                .fetchOptional(row -> toResponse(row, imagePositions(id), dsl.select(AUCTIONS.STARTING_PRICE)
+                        .from(AUCTIONS).where(AUCTIONS.LISTING_ID.eq(id)).fetchOne(AUCTIONS.STARTING_PRICE)));
     }
 
     public ListingResponse create(CreateListingRequest request, long sellerId, Map<String, JsonNode> attributes,
@@ -111,7 +116,7 @@ public class ListingRepository {
                 .set(LISTINGS.ATTRIBUTES, serialize(attributes))
                 .set(LISTINGS.UPDATED_AT, OffsetDateTime.now())
                 .where(LISTINGS.ID.eq(id)).returning().fetchSingle();
-        if (replacement == null) return toResponse(row, imagePositions(id));
+        if (replacement == null) return toResponse(row, imagePositions(id), null);
         dsl.deleteFrom(LISTING_IMAGES).where(LISTING_IMAGES.LISTING_ID.eq(id)).execute();
         return saveImages(row, replacement);
     }
@@ -123,7 +128,7 @@ public class ListingRepository {
                         .columns(LISTING_IMAGES.LISTING_ID, LISTING_IMAGES.POSITION, LISTING_IMAGES.CONTENT_TYPE, LISTING_IMAGES.CONTENT)
                         .values(row.getId(), position, image.contentType(), image.content()).execute();
             }
-            return toResponse(row, java.util.stream.IntStream.range(0, images.size()).boxed().toList());
+            return toResponse(row, java.util.stream.IntStream.range(0, images.size()).boxed().toList(), null);
     }
 
     private JSONB serialize(Map<String, JsonNode> attributes) {
@@ -132,6 +137,23 @@ public class ListingRepository {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Could not serialize listing attributes", exception);
         }
+    }
+
+    public record ConsoleComparable(Map<String, JsonNode> attributes, BigDecimal price) {}
+
+    public List<ConsoleComparable> consoleComparables(ListingResponse target, String model) {
+        return dsl.select(LISTINGS.ATTRIBUTES, LISTINGS.PRICE).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(target.categoryId()), LISTINGS.ID.ne(target.id()),
+                        LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"), LISTINGS.STATUS.eq("ACTIVE"),
+                        LISTINGS.CURRENCY.eq(target.currency()),
+                        org.jooq.impl.DSL.field("trim({0}->>'console_model')", String.class, LISTINGS.ATTRIBUTES).equalIgnoreCase(model))
+                .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()).fetch(row -> {
+                    try {
+                        return new ConsoleComparable(objectMapper.readValue(row.value1().data(), new TypeReference<>() {}), row.value2());
+                    } catch (JsonProcessingException e) {
+                        throw new IllegalStateException("Invalid stored console attributes", e);
+                    }
+                });
     }
 
     public Optional<ListingImage> findImage(long id, int position) {
@@ -146,11 +168,11 @@ public class ListingRepository {
                 .fetch(LISTING_IMAGES.POSITION);
     }
 
-    private ListingResponse toResponse(ListingsRecord row, List<Integer> positions) {
+    private ListingResponse toResponse(ListingsRecord row, List<Integer> positions, BigDecimal auctionStartingPrice) {
         try {
             Map<String, JsonNode> attributes = objectMapper.readValue(row.getAttributes().data(), new TypeReference<>() {});
             return new ListingResponse(row.getId(), row.getSellerId(), row.getCategoryId(), row.getTitle(),
-                    row.getDescription(), ListingType.valueOf(row.getListingType()), row.getPrice(), row.getCurrency(),
+                    row.getDescription(), ListingType.valueOf(row.getListingType()), row.getPrice(), auctionStartingPrice, row.getCurrency(),
                     row.getStatus(), attributes, row.getCreatedAt(), row.getUpdatedAt(),
                     positions.stream().map(position -> "/api/v1/listings/" + row.getId() + "/images/" + position).toList());
         } catch (JsonProcessingException exception) {

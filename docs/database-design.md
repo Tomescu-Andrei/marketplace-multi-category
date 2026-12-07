@@ -22,6 +22,13 @@ Backfill preserves account IDs/emails/hashes and uses a safe unique display name
 where possible, otherwise user_<id>. Login can distinguish email from username
 unambiguously because usernames cannot contain @.
 
+V7 adds `auctions` and `bids`. Auction terms and the current highest price are kept
+separately from listings. Bid rows retain an immutable history and reference both
+the auction listing and bidder. A row lock on the auction record serializes offers;
+the winning user is stored when the lifecycle moves to ENDED. Winning an auction
+marks the listing SOLD, while an auction without a qualifying reserve-price bid is
+closed without a winner.
+
 Native builds use a temporary PostgreSQL container; Docker image builds supply an
 isolated PostgreSQL process inside the build stage. Both run shared Flyway migrations
 and generate jOOQ from the migrated schema. Finally blocks/shell traps stop temporary
@@ -37,6 +44,9 @@ The code generator and runtime use the same Spring Boot-managed jOOQ version.
 - `users`: seller identity, timestamp and nullable legacy/BCrypt password hash.
 - `listings`: seller/category foreign keys, descriptive fields, type, money,
   currency, status, attributes and timestamps.
+- `auctions`: schedule, starting/reserve prices, increment, lifecycle, current price
+  and winner for each auction listing.
+- `bids`: bidder, amount and creation timestamp for each accepted offer.
 
 Listing prices use NUMERIC(14,2), mapped to BigDecimal. Database checks prevent
 nonpositive prices and fixed-price listings without prices. Timestamps use
@@ -74,8 +84,6 @@ the authenticated seller in a single Spring transaction before inserting a listi
 
 ## Deferred behavior
 
-AUCTION is currently a listing type only. Auctions, bids, images, favorites,
-messages, notifications and valuation tables will be added by future migrations
-when their behavior is implemented. Frontend, payments and cloud deployment remain
-future work. M2 authentication supplies new listing sellers; the M1 seller remains
-as legacy data.
+Auction payments and fulfillment, favorites, messages, notifications and valuation
+tables remain future work. Cloud deployment remains future work. Authentication
+supplies new listing sellers; the M1 seller remains as legacy data.

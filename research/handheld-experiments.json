@@ -1,0 +1,263 @@
+{
+  "python": "3.12.14",
+  "numpy": "2.3.5",
+  "seed": 42,
+  "train": 2763,
+  "test": 691,
+  "group_folds": 5,
+  "validation": [
+    {
+      "model": "median",
+      "new_price": false,
+      "parameter": 0,
+      "mae": 0.4505598304133189,
+      "rmse": 0.5931749127131979,
+      "r2": -0.0041975464056396294
+    },
+    {
+      "model": "ridge",
+      "new_price": false,
+      "parameter": 1,
+      "mae": 0.2182077104222686,
+      "rmse": 0.29462088231782263,
+      "r2": 0.7522688279110858
+    },
+    {
+      "model": "ridge",
+      "new_price": false,
+      "parameter": 10,
+      "mae": 0.21777537884630516,
+      "rmse": 0.29459323041272967,
+      "r2": 0.7523153277880643
+    },
+    {
+      "model": "forest",
+      "new_price": false,
+      "parameter": 6,
+      "mae": 0.20872150041281176,
+      "rmse": 0.2803326719377418,
+      "r2": 0.7757145819726241
+    },
+    {
+      "model": "forest",
+      "new_price": false,
+      "parameter": 10,
+      "mae": 0.1990877188696474,
+      "rmse": 0.26677215360409307,
+      "r2": 0.7968884616777031
+    },
+    {
+      "model": "ridge",
+      "new_price": true,
+      "parameter": 1,
+      "mae": 0.18504043136322104,
+      "rmse": 0.23850368519184587,
+      "r2": 0.8376531772611326
+    },
+    {
+      "model": "ridge",
+      "new_price": true,
+      "parameter": 10,
+      "mae": 0.18454678913141975,
+      "rmse": 0.23750492639751147,
+      "r2": 0.8390100184913956
+    },
+    {
+      "model": "forest",
+      "new_price": true,
+      "parameter": 6,
+      "mae": 0.18527773527236602,
+      "rmse": 0.2395457552812579,
+      "r2": 0.8362314268890721
+    },
+    {
+      "model": "forest",
+      "new_price": true,
+      "parameter": 10,
+      "mae": 0.17907307505302658,
+      "rmse": 0.2308561857377734,
+      "r2": 0.8478974000845525
+    }
+  ],
+  "winner": [
+    "forest",
+    true,
+    10
+  ],
+  "held_out": {
+    "mae": 0.1754921174463973,
+    "rmse": 0.22038110290336752,
+    "r2": 0.8533778517496624
+  },
+  "held_out_median": {
+    "mae": 0.44548431498118674,
+    "rmse": 0.5755407869318886,
+    "r2": -7.106989030836175e-06
+  },
+  "errors": {
+    "mae_improvement_95pct_group_bootstrap": [
+      0.2415854842653247,
+      0.29699146274580324
+    ],
+    "target_tertile_cutpoints": [
+      4.204841862,
+      4.670021158
+    ],
+    "slices_minimum_rows": 20,
+    "slices": {
+      "target_band": {
+        "high": {
+          "rows": 230,
+          "mae": 0.17395426160012742,
+          "mean_prediction_minus_actual": -0.10754904406841086
+        },
+        "low": {
+          "rows": 231,
+          "mae": 0.19436752847703276,
+          "mean_prediction_minus_actual": 0.08089110011607521
+        },
+        "middle": {
+          "rows": 230,
+          "mae": 0.1580724952575508,
+          "mean_prediction_minus_actual": -0.003636219472694918
+        }
+      },
+      "brand": {
+        "Alcatel": {
+          "rows": 28,
+          "mae": 0.2175912476934114,
+          "mean_prediction_minus_actual": -0.03403717877806055
+        },
+        "Asus": {
+          "rows": 22,
+          "mae": 0.17857297147718623,
+          "mean_prediction_minus_actual": 0.03209426352198523
+        },
+        "HTC": {
+          "rows": 21,
+          "mae": 0.23603446788646765,
+          "mean_prediction_minus_actual": 0.014271968668640524
+        },
+        "Huawei": {
+          "rows": 59,
+          "mae": 0.18328139046005568,
+          "mean_prediction_minus_actual": -0.017809677500225725
+        },
+        "LG": {
+          "rows": 35,
+          "mae": 0.19190734544080595,
+          "mean_prediction_minus_actual": 0.018711279222933416
+        },
+        "Lenovo": {
+          "rows": 37,
+          "mae": 0.12935290438458963,
+          "mean_prediction_minus_actual": -0.03254773247403325
+        },
+        "Micromax": {
+          "rows": 21,
+          "mae": 0.1504562123510817,
+          "mean_prediction_minus_actual": -0.041071473986783597
+        },
+        "Motorola": {
+          "rows": 20,
+          "mae": 0.12367831847222188,
+          "mean_prediction_minus_actual": 0.028179621276864797
+        },
+        "Nokia": {
+          "rows": 29,
+          "mae": 0.19742626984554207,
+          "mean_prediction_minus_actual": 0.025335887589304003
+        },
+        "Oppo": {
+          "rows": 27,
+          "mae": 0.18139531512555826,
+          "mean_prediction_minus_actual": -0.010169457319944501
+        },
+        "Others": {
+          "rows": 85,
+          "mae": 0.18259721433528622,
+          "mean_prediction_minus_actual": -0.021411594866180654
+        },
+        "Samsung": {
+          "rows": 68,
+          "mae": 0.21572693222445535,
+          "mean_prediction_minus_actual": 0.01996093492493211
+        },
+        "Sony": {
+          "rows": 21,
+          "mae": 0.19795315160521124,
+          "mean_prediction_minus_actual": -0.008694028733068212
+        },
+        "Vivo": {
+          "rows": 30,
+          "mae": 0.12621455134686546,
+          "mean_prediction_minus_actual": -0.04716683670496832
+        },
+        "Xiaomi": {
+          "rows": 23,
+          "mae": 0.12786246339265608,
+          "mean_prediction_minus_actual": -0.0846752379331907
+        },
+        "ZTE": {
+          "rows": 27,
+          "mae": 0.15756573607762878,
+          "mean_prediction_minus_actual": -0.021768345777054398
+        }
+      },
+      "release_year": {
+        "2013": {
+          "rows": 126,
+          "mae": 0.187679294405197,
+          "mean_prediction_minus_actual": -0.0028955800747048313
+        },
+        "2014": {
+          "rows": 106,
+          "mae": 0.1865725992933948,
+          "mean_prediction_minus_actual": 0.009560189565079084
+        },
+        "2015": {
+          "rows": 99,
+          "mae": 0.18555601139897063,
+          "mean_prediction_minus_actual": -0.010936167398972007
+        },
+        "2016": {
+          "rows": 74,
+          "mae": 0.16641101985329756,
+          "mean_prediction_minus_actual": -0.02386440881158164
+        },
+        "2017": {
+          "rows": 63,
+          "mae": 0.14584077248633517,
+          "mean_prediction_minus_actual": -0.02491079001857729
+        },
+        "2018": {
+          "rows": 75,
+          "mae": 0.17623982849156286,
+          "mean_prediction_minus_actual": -0.02354551731737916
+        },
+        "2019": {
+          "rows": 85,
+          "mae": 0.16149270128583149,
+          "mean_prediction_minus_actual": 0.017390335295859278
+        },
+        "2020": {
+          "rows": 63,
+          "mae": 0.17497572261685357,
+          "mean_prediction_minus_actual": -0.044913358694372844
+        }
+      },
+      "missing_input": {
+        "no": {
+          "rows": 645,
+          "mae": 0.17575658529747643,
+          "mean_prediction_minus_actual": -0.01064172955503966
+        },
+        "yes": {
+          "rows": 46,
+          "mae": 0.1717838182301799,
+          "mean_prediction_minus_actual": -0.0004967592313124415
+        }
+      }
+    }
+  }
+}

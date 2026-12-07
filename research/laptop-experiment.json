@@ -1,0 +1,43 @@
+{
+  "audit": {
+    "sha256": "cd24b33af63995765cc68033d258644e2a15dab9f4b0427a9c1b81b36c12028a",
+    "status_counts": {
+      "new": 1498,
+      "refurbished": 662
+    },
+    "refurbished_valid_rows": 662,
+    "invalid_refurbished_prices": 0,
+    "unique_configurations": 476,
+    "missing_features": {
+      "GPU": 331,
+      "Storage type": 18
+    },
+    "median_listed_price": 1025.145,
+    "excluded_invalid_numeric_specs": 1
+  },
+  "train_rows": 522,
+  "test_rows": 139,
+  "test_groups": 95,
+  "test": {
+    "mae": 268.3106550036831,
+    "rmse": 455.6039219821271,
+    "r2": 0.7397650657086099
+  },
+  "baseline": {
+    "mae": 583.0304676258994,
+    "rmse": 929.5567524103187,
+    "r2": -0.08328444835356863
+  },
+  "parity_input": {
+    "Brand": "Lenovo",
+    "Model": "IdeaPad",
+    "CPU": "Intel Core i7",
+    "RAM": "16",
+    "Storage": "512",
+    "Storage type": "SSD",
+    "GPU": "",
+    "Screen": "15.6",
+    "Touch": "No"
+  },
+  "parity_expected": 953.7073896562397
+}

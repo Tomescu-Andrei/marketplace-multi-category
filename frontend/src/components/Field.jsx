@@ -1,12 +1,12 @@
 import { useId, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-export default function Field({ label, name, error, hint, type = 'text', ...props }) {
+export default function Field({ label, name, error, hint, type = 'text', hidden = false, ...props }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
   const password = type === 'password';
   const passwordLabel = name === 'confirmPassword' ? 'confirmarea parolei' : 'parola';
-  return <div className="field">
+  return <div className="field" hidden={hidden}>
     <label htmlFor={id}>{label}</label>
     <div className="input-wrap">
       <input {...props} id={id} name={name} type={password && visible ? 'text' : type}

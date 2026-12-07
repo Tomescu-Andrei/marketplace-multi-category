@@ -18,7 +18,7 @@ storage is unavailable, without persisting the choice.
 | `/` | Redirects to the public catalog |
 | `/anunturi` | Public catalog with title search, category, RON price range, sorting and 20 listings per page |
 | `/anunturi/:id` | Public listing detail with category attributes, photo thumbnails and enlarged view |
-| `/anunturi/nou` | Fixed-price listing form in RON; visitors return here after login |
+| `/anunturi/nou` | Fixed-price or auction listing form in RON; visitors return here after login |
 | `/anunturi/ale-mele` | Authenticated seller's listings, with edit and confirmed deletion |
 | `/anunturi/:id/editeaza` | Owner-only editing, including photo order and cover |
 | `/register` | Registration, password confirmation and field validation |
@@ -109,3 +109,12 @@ detail page shows all photos. Listings without photos use the JSON creation API.
 
 The frontend tests cover anonymous browsing and the publish flow, including
 login, category switching and typed attribute values.
+
+## Auctions (M3)
+
+The listing form can publish an auction with start/end time, starting price,
+optional reserve price and minimum increment. Auction details show the current
+state, highest offer, close time and bid history. Signed-in buyers can place offers;
+the seller cannot bid. The detail page listens on `/ws/auctions/{listingId}` for
+accepted bids and lifecycle updates. Auction listings cannot be edited or deleted
+after publication.

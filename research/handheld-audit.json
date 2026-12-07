@@ -1,0 +1,130 @@
+{
+  "csv_sha256": "bf053b595d90db86770950630defa09fadfff09978ecd2e03e861d672fbad161",
+  "rows": 3454,
+  "duplicate_data_lines": 0,
+  "columns": {
+    "device_brand": {
+      "missing": 0,
+      "distinct": 34,
+      "finite_numeric": 0,
+      "other_nonempty": 3454
+    },
+    "os": {
+      "missing": 0,
+      "distinct": 4,
+      "finite_numeric": 0,
+      "other_nonempty": 3454
+    },
+    "screen_size": {
+      "missing": 0,
+      "distinct": 142,
+      "finite_numeric": 3454,
+      "other_nonempty": 0,
+      "min": 5.08,
+      "max": 30.71,
+      "median": 12.83
+    },
+    "4g": {
+      "missing": 0,
+      "distinct": 2,
+      "finite_numeric": 0,
+      "other_nonempty": 3454
+    },
+    "5g": {
+      "missing": 0,
+      "distinct": 2,
+      "finite_numeric": 0,
+      "other_nonempty": 3454
+    },
+    "rear_camera_mp": {
+      "missing": 179,
+      "distinct": 41,
+      "finite_numeric": 3275,
+      "other_nonempty": 0,
+      "min": 0.08,
+      "max": 48.0,
+      "median": 8.0
+    },
+    "front_camera_mp": {
+      "missing": 2,
+      "distinct": 37,
+      "finite_numeric": 3452,
+      "other_nonempty": 0,
+      "min": 0.0,
+      "max": 32.0,
+      "median": 5.0
+    },
+    "internal_memory": {
+      "missing": 4,
+      "distinct": 15,
+      "finite_numeric": 3450,
+      "other_nonempty": 0,
+      "min": 0.01,
+      "max": 1024.0,
+      "median": 32.0
+    },
+    "ram": {
+      "missing": 4,
+      "distinct": 12,
+      "finite_numeric": 3450,
+      "other_nonempty": 0,
+      "min": 0.02,
+      "max": 12.0,
+      "median": 4.0
+    },
+    "battery": {
+      "missing": 6,
+      "distinct": 324,
+      "finite_numeric": 3448,
+      "other_nonempty": 0,
+      "min": 500.0,
+      "max": 9720.0,
+      "median": 3000.0
+    },
+    "weight": {
+      "missing": 7,
+      "distinct": 555,
+      "finite_numeric": 3447,
+      "other_nonempty": 0,
+      "min": 69.0,
+      "max": 855.0,
+      "median": 160.0
+    },
+    "release_year": {
+      "missing": 0,
+      "distinct": 8,
+      "finite_numeric": 3454,
+      "other_nonempty": 0,
+      "min": 2013.0,
+      "max": 2020.0,
+      "median": 2015.5
+    },
+    "days_used": {
+      "missing": 0,
+      "distinct": 924,
+      "finite_numeric": 3454,
+      "other_nonempty": 0,
+      "min": 91.0,
+      "max": 1094.0,
+      "median": 690.5
+    },
+    "normalized_used_price": {
+      "missing": 0,
+      "distinct": 3094,
+      "finite_numeric": 3454,
+      "other_nonempty": 0,
+      "min": 1.53686722,
+      "max": 6.619433002,
+      "median": 4.405132623
+    },
+    "normalized_new_price": {
+      "missing": 0,
+      "distinct": 2988,
+      "finite_numeric": 3454,
+      "other_nonempty": 0,
+      "min": 2.901421594,
+      "max": 7.847840659,
+      "median": 5.2458918494999995
+    }
+  }
+}

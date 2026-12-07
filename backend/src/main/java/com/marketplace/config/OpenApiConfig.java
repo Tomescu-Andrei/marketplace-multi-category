@@ -43,9 +43,9 @@ public class OpenApiConfig {
         components.addResponses("Unauthorized", problemResponse(401, "UNAUTHENTICATED", "Authentication required or credentials invalid"));
         components.addResponses("Forbidden", problemResponse(403, "INVALID_CSRF_TOKEN", "CSRF token missing or invalid"));
         return new OpenAPI().info(new Info().title("Multi-Category Marketplace API").version("v1")
-                        .description("M2 authentication foundation. Register and log in using a session cookie. "
-                                + "Fetch /api/v1/auth/csrf before POST requests and again after login. "
-                                + "AUCTION stores metadata only; bidding is not implemented."))
+                        .description("Browse listings, publish fixed-price listings or auctions, and place bids. "
+                                + "Register and log in using a session cookie for authenticated operations. "
+                                + "Fetch /api/v1/auth/csrf before write requests and again after login."))
                 .components(components);
     }
 

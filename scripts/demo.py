@@ -2,6 +2,7 @@
 import copy
 import http.cookiejar
 import json
+import math
 import os
 import time
 import urllib.error
@@ -64,6 +65,18 @@ if "/api/v1/auth/register" in api["paths"]:
     print("Session cookie rotated; HttpOnly and SameSite=Lax verified")
     renew_csrf()
     assert request("/api/v1/auth/me")["id"] == account["id"]
+
+handheld = {"deviceBrand": "Honor", "os": "Android", "screenSizeCm": 15.32,
+            "supports4g": True, "supports5g": False, "rearCameraMp": 13,
+            "frontCameraMp": 8, "storageGb": 64, "ramGb": 4, "batteryMah": 5000,
+            "weightGrams": 185, "releaseYear": 2020, "daysUsed": 344,
+            "normalizedNewPrice": 4.770176021}
+valuation_path = "/api/v1/valuations/handheld"
+estimate = request(valuation_path, "POST", handheld)
+assert estimate["modelVersion"] == "handheld-v1"
+assert math.isclose(estimate["normalizedUsedPrice"], 4.485115839613167, rel_tol=1e-10)
+problem = request(valuation_path, "POST", {**handheld, "ramGb": -1}, 400)
+assert any(error["field"] == "ramGb" for error in problem["errors"])
 
 examples = api["paths"]["/api/v1/listings"]["post"]["requestBody"]["content"]["application/json"]["examples"]
 body = copy.deepcopy(next(iter(examples.values()))["value"])

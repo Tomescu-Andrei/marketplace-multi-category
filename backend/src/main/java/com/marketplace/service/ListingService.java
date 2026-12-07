@@ -9,6 +9,7 @@ import com.marketplace.dto.ListingSort;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.repository.ListingRepository;
+import com.marketplace.repository.AuctionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -33,12 +34,14 @@ public class ListingService {
     private final ListingRepository repository;
     private final CategoryService categoryService;
     private final CurrentUserService currentUser;
+    private final AuctionRepository auctions;
 
     public ListingService(ListingRepository repository, CategoryService categoryService,
-                          CurrentUserService currentUser) {
+                          CurrentUserService currentUser, AuctionRepository auctions) {
         this.repository = repository;
         this.categoryService = categoryService;
         this.currentUser = currentUser;
+        this.auctions = auctions;
     }
 
     public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
@@ -66,19 +69,35 @@ public class ListingService {
     @Transactional
     public ListingResponse create(CreateListingRequest request, List<MultipartFile> photos) {
         var attributes = validateAttributes(request);
-        return repository.create(request, currentUser.requireUser().id(), attributes, readImages(photos));
+        var sellerId = currentUser.requireUser().id();
+        var listing = repository.create(request, sellerId, attributes, readImages(photos));
+        if (request.listingType() == ListingType.AUCTION) {
+            var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+            auctions.create(listing.id(), sellerId, request.startsAt(), request.endsAt(), request.startingPrice(),
+                    request.reservePrice(), request.minimumIncrement(), request.startsAt().isAfter(now) ? "SCHEDULED" : "OPEN");
+            return repository.findById(listing.id()).orElse(listing);
+        }
+        return listing;
     }
 
     @Transactional
     public ListingResponse update(long id, CreateListingRequest request, List<Integer> order, List<MultipartFile> photos) {
         if (!repository.lockOwned(id, currentUser.requireUser().id())) throw unavailableListing();
+        if (auctions.exists(id)) throw new InvalidListingException("listingType", "Auction listings cannot be edited after publication.");
+        if (request.listingType() == ListingType.AUCTION) {
+            throw new InvalidListingException("listingType", "Publish a new listing to create an auction.");
+        }
         var attributes = validateAttributes(request);
         return repository.update(id, request, attributes, order == null ? null : replacementImages(id, order, photos));
     }
 
     @Transactional
     public void delete(long id) {
-        if (!repository.deleteOwned(id, currentUser.requireUser().id())) throw unavailableListing();
+        long sellerId = currentUser.requireUser().id();
+        if (auctions.exists(id) && repository.lockOwned(id, sellerId)) {
+            throw new InvalidListingException("listingId", "An auction listing cannot be deleted.");
+        }
+        if (!repository.deleteOwned(id, sellerId)) throw unavailableListing();
     }
 
     private ResourceNotFoundException unavailableListing() {
@@ -111,6 +130,27 @@ public class ListingService {
         if (request.listingType() == ListingType.FIXED_PRICE && request.price() == null) {
             throw new InvalidListingException("price", "A fixed-price listing requires a price");
         }
+        if (request.listingType() == ListingType.AUCTION) {
+            var startsAt = request.startsAt();
+            var endsAt = request.endsAt();
+            if (startsAt == null || endsAt == null || request.startingPrice() == null || request.minimumIncrement() == null) {
+                throw new InvalidListingException("startsAt", "Auction start, end, starting price and minimum increment are required.");
+            }
+            var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+            if (!endsAt.isAfter(now) || !endsAt.isAfter(startsAt) || startsAt.isBefore(now.minusSeconds(5))) {
+                throw new InvalidListingException("endsAt", "Auction times must be valid and end in the future.");
+            }
+            if (java.time.Duration.between(now, startsAt).compareTo(java.time.Duration.ofDays(30)) > 0
+                    || java.time.Duration.between(startsAt, endsAt).compareTo(java.time.Duration.ofDays(30)) > 0) {
+                throw new InvalidListingException("endsAt", "Auction start and duration must be within 30 days.");
+            }
+            if (request.reservePrice() != null && request.reservePrice().compareTo(request.startingPrice()) < 0) {
+                throw new InvalidListingException("reservePrice", "Reserve price must be at least the starting price.");
+            }
+        } else if (request.startsAt() != null || request.endsAt() != null || request.startingPrice() != null
+                || request.reservePrice() != null || request.minimumIncrement() != null) {
+            throw new InvalidListingException("listingType", "Auction terms can only be used with an AUCTION listing.");
+        }
         try {
             Currency.getInstance(request.currency());
         } catch (IllegalArgumentException exception) {
@@ -138,6 +178,10 @@ public class ListingService {
                 case "BOOLEAN" -> value.isBoolean();
                 default -> false;
             };
+            if ("controller_count".equals(definition.code()) && (!value.isIntegralNumber()
+                    || !value.canConvertToInt() || value.intValue() < 0 || value.intValue() > 16)) {
+                throw new InvalidListingException("attributes.controller_count", "Expected an integer between 0 and 16");
+            }
             if (!valid) {
                 throw new InvalidListingException("attributes." + definition.code(), "Invalid value for " + definition.code() + "; expected " + definition.dataType());
             }

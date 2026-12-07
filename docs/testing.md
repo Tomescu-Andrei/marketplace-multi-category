@@ -26,12 +26,15 @@ No mocked repository replaces PostgreSQL in integration tests.
 | Parsing | Fractional IDs, numeric enum values, unknown fields, duplicate keys and trailing JSON rejected |
 | Errors | Field details, 400/404/405/415 consistency and preserved Allow header |
 | Database safeguards | Foreign keys and fixed-price/positive-price checks reject invalid direct inserts |
-| OpenAPI | All five operations, creation example, error schemas and Location header |
+| OpenAPI | Category/listing and auction operations, creation examples, error schemas and Location header |
 | Swagger UI | Redirect, HTML, JavaScript asset and API-docs configuration served |
 | Internal failures | Focused MVC tests confirm generic 409/500 messages without SQL or exception disclosure |
 | Authentication | Registration, BCrypt storage, case-insensitive email uniqueness, generic login failures |
 | Session/CSRF | Session ID rotation, saved login, token renewal, cross-session rejection and logout |
 | Seller identity | Authenticated account supplies sellerId; anonymous creation is rejected |
+| Auction lifecycle | Schedule/open/end transitions, reserve-price winner and listing outcome |
+| Auction bidding | Seller rejection, minimum increment, history and concurrent bid serialization |
+| Live updates | WebSocket snapshot plus bid and lifecycle events |
 
 Tests are in `MarketplaceApplicationTests` (real PostgreSQL) and
 `GlobalExceptionHandlerTests` (isolated MVC failure-path tests). Surefire reports
@@ -69,7 +72,8 @@ an incorrect password and a narrow mobile viewport. Test registrations persist l
 10. Fetch an absent ID to show 404. Show the successful clean build/test summary.
 
 The API definition is available as JSON at `/v3/api-docs` and YAML at `/v3/api-docs.yaml`.
-M2 now requires login for creation. Public reads remain accessible. AUCTION stores metadata only.
+M2 requires login for creation. Public reads remain accessible. Auction APIs and the
+real-time UI are described in [auctions](auctions.md).
 
 The repeatable HTTP demo runs with `docker compose --profile tools run --rm demo`.
 It verifies the cookie/session flow and leaves a demo account/listing in the local database.

@@ -129,10 +129,19 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .market-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .market-heading .primary-button { width: auto; margin: 0; }
 .market-link { text-decoration: underline; text-underline-offset: 4px; }
-.listing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.listing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.listing-grid > li { width: 100%; max-width: 360px; }
 .market-panel { background: var(--market-panel); border: 1px solid var(--market-border); padding: clamp(18px, 4vw, 32px); border-radius: 16px; }
 .listing-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .listing-detail, .listing-form { max-width: 720px; margin: 18px auto 0; }
+.auction-panel { margin: 20px 0; padding: 18px; }
+.auction-panel h2, .auction-panel h3 { margin-top: 0; }
+.auction-bid-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.auction-bid-form .primary-button { width: auto; margin: 0; }
+.auction-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; padding: 16px; border: 1px solid var(--market-border); border-radius: 12px; }
+.auction-terms legend { padding: 0 6px; }
+.auction-live-status { color: #707e76; font-size: .9rem; }
+@media (max-width: 520px) { .auction-bid-form { grid-template-columns: 1fr; } }
 .listing-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .listing-detail dl { margin-top: 20px; }
 .listing-form form { margin-top: 24px; }
@@ -220,3 +229,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 [data-theme="dark"] .danger-button { color: #ffc3b9; }
 .danger-button:hover, .delete-confirm { background: var(--market-field); }
 .delete-confirm { padding: 12px; margin-top: 12px; border-radius: 8px; }
+
+.listing-valuation { margin-block: 1.25rem; }
+.listing-valuation summary { cursor: pointer; font-weight: 700; padding-block: .6rem; }
+.listing-valuation label { display: grid; gap: .25rem; }
+.listing-valuation fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: .75rem; margin-block: 1rem; }
+.listing-valuation :is(input, select, button) { padding: .5rem; border: 1px solid currentColor; border-radius: .4rem; background: var(--market-field); color: inherit; }

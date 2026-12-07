@@ -5,6 +5,7 @@ import jakarta.validation.constraints.*;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.Map;
 
 public record CreateListingRequest(
@@ -21,5 +22,10 @@ public record CreateListingRequest(
         @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
         @Schema(description = "Category-specific values keyed by attribute code. TEXT, NUMBER and BOOLEAN require matching JSON scalar types. Optional values may be null.",
                 type = "object", example = "{\"brand\":\"Lenovo\",\"year\":2022,\"original_packaging\":false}")
-        @Size(max = 100) Map<@NotBlank @Size(max = 100) String, JsonNode> attributes) {
+        @Size(max = 100) Map<@NotBlank @Size(max = 100) String, JsonNode> attributes,
+        @Schema(description = "Required for AUCTION listings", example = "2026-12-05T12:00:00Z") OffsetDateTime startsAt,
+        @Schema(description = "Required for AUCTION listings", example = "2026-12-07T12:00:00Z") OffsetDateTime endsAt,
+        @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal startingPrice,
+        @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal reservePrice,
+        @DecimalMin("0.01") @Digits(integer = 12, fraction = 2) BigDecimal minimumIncrement) {
 }

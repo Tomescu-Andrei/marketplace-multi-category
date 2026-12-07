@@ -54,6 +54,9 @@ export const authApi = {
 };
 
 export const listingsApi = {
+  estimateConsole: (id) => mutate(`/valuations/console/${encodeURIComponent(id)}`),
+  estimateHandheld: (values) => mutate('/valuations/handheld', values),
+  estimateLaptop: (values) => mutate('/valuations/laptop', values),
   list: (options, query = '') => request(`/listings${query}`, options),
   mine: (options, query) => request(`/listings/mine${query}`, options),
   find: (id, options) => request(`/listings/${encodeURIComponent(id)}`, options),
@@ -78,7 +81,16 @@ export const listingsApi = {
   remove: (id) => mutate(`/listings/${encodeURIComponent(id)}`, undefined, 'DELETE'),
 };
 
+export const auctionApi = {
+  get: (id) => request(`/listings/${encodeURIComponent(id)}/auction`),
+  bids: (id) => request(`/listings/${encodeURIComponent(id)}/auction/bids`),
+  create: (id, values) => mutate(`/listings/${encodeURIComponent(id)}/auction`, values),
+  bid: (id, amount) => mutate(`/listings/${encodeURIComponent(id)}/auction/bids`, { amount }),
+};
+
 export function describeError(error) {
+  if (error.code === 'AUCTION_CONFLICT') return 'Licitația s-a modificat sau oferta nu respectă pasul minim.';
+  if (error.code === 'INVALID_AUCTION') return 'Verifică intervalul și condițiile licitației.';
   if (error.status === 409) return 'Username-ul sau adresa de e-mail este deja folosită. Alege alte date sau autentifică-te.';
   if (error.status === 401) return 'Datele de autentificare nu sunt corecte.';
   if (error.code === 'INVALID_CSRF_TOKEN') return 'Sesiunea formularului a expirat. Încearcă din nou.';

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { describeError, listingsApi } from '../auth/api.js';
+import { auctionApi, describeError, listingsApi } from '../auth/api.js';
 import ListingPhotos from './ListingPhotos.jsx';
 import ListingGallery from './ListingGallery.jsx';
+import ListingValuation, { ConsoleValuation } from './ListingValuation.jsx';
 
 function useResource(load, id) {
   const [result, setResult] = useState(null);
@@ -39,7 +40,10 @@ function Resource({ result, children }) {
   return children(result.data);
 }
 
-function formatPrice({ price, currency }) {
+function formatPrice({ price, auctionStartingPrice, currency }) {
+  if (price == null && auctionStartingPrice != null) {
+    return `De la ${new Intl.NumberFormat('ro-RO', { style: 'currency', currency }).format(auctionStartingPrice)}`;
+  }
   if (price == null) return 'Preț nespecificat';
   return new Intl.NumberFormat('ro-RO', { style: 'currency', currency }).format(price);
 }
@@ -134,13 +138,14 @@ export function ListingCatalog({ mine = false }) {
         </Link>
         <p className="listing-preview">{listing.description}</p>
         <strong>{formatPrice(listing)}</strong>
-        {mine && <div className="listing-actions">
+        {mine && listing.listingType !== 'AUCTION' && <div className="listing-actions">
           <Link className="primary-button" to={`/anunturi/${listing.id}/editeaza`}>Editează</Link>
           <button className="danger-button" type="button" disabled={busy} onClick={() => {
             setFailure('');
             setPendingDelete(listing);
           }}>Șterge</button>
         </div>}
+        {mine && listing.listingType === 'AUCTION' && <p className="auction-live-status">Licitația nu poate fi modificată sau ștearsă după publicare.</p>}
         {pendingDelete?.id === listing.id && <div className="delete-confirm">
           <p>Ștergi definitiv „{listing.title}” și pozele lui?</p>
           {failure && <p role="alert">{failure}</p>}
@@ -172,9 +177,87 @@ export function ListingDetail() {
       <p><strong>{formatPrice(item)}</strong> · {item.listingType === 'AUCTION' ? 'Licitație' : 'Preț fix'}</p>
       {item.imageUrls?.length > 0 && <ListingGallery key={item.id} title={item.title} images={item.imageUrls} />}
       <p className="listing-description">{item.description}</p>
+      {item.listingType === 'AUCTION' && <AuctionPanel key={item.id} listing={item} />}
       <ListingAttributes listing={item} />
     </article>}</Resource>
   </>;
+}
+
+function AuctionPanel({ listing }) {
+  const { user, refresh } = useAuth();
+  const [auction, setAuction] = useState(null);
+  const [bids, setBids] = useState([]);
+  const [amount, setAmount] = useState('');
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const [details, history] = await Promise.all([auctionApi.get(listing.id), auctionApi.bids(listing.id)]);
+        if (active) { setAuction(details); setBids(history); }
+      } catch (error) {
+        if (active) setFailure(error.status === 404 ? 'Licitația nu este configurată.' : describeError(error));
+      }
+    };
+    load();
+    let socket;
+    if (typeof WebSocket !== 'undefined') {
+      const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(`${scheme}//${window.location.host}/ws/auctions/${encodeURIComponent(listing.id)}`);
+      socket.onmessage = (message) => {
+        try {
+          const event = JSON.parse(message.data);
+          if (event.auction) setAuction(event.auction);
+          if (event.type === 'bid') auctionApi.bids(listing.id).then(setBids).catch(() => {});
+        } catch { /* Keep the last valid view if a push message is malformed. */ }
+      };
+    }
+    return () => { active = false; socket?.close(); };
+  }, [listing.id]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setFailure('');
+    try {
+      await auctionApi.bid(listing.id, Number(amount));
+      setAmount('');
+      setBids(await auctionApi.bids(listing.id));
+      setAuction(await auctionApi.get(listing.id));
+    } catch (error) {
+      setFailure(error.status === 401 ? 'Autentifică-te pentru a licita.' : error.status === 409
+        ? 'Oferta nu a fost acceptată. Actualizează licitația și încearcă din nou.' : describeError(error));
+      if (error.status === 401) await refresh({ background: true });
+    } finally { setBusy(false); }
+  }
+
+  if (failure && !auction) return <p className="notice error" role="alert">{failure}</p>;
+  if (!auction) return <p role="status">Se încarcă licitația.</p>;
+  const canBid = auction.status === 'OPEN' && user && user.id !== auction.sellerId;
+  const money = (value) => new Intl.NumberFormat('ro-RO', { style: 'currency', currency: listing.currency }).format(value);
+  return <section className="market-panel auction-panel" aria-label="Licitația">
+    <h2>Licitație: {auction.status === 'SCHEDULED' ? 'programată' : auction.status === 'OPEN' ? 'activă' : auction.status === 'ENDED' ? 'încheiată' : 'anulată'}</h2>
+    <dl className="account-details">
+      <div><dt>Oferta de pornire</dt><dd>{money(auction.startingPrice)}</dd></div>
+      <div><dt>Oferta curentă</dt><dd>{auction.currentPrice == null ? 'Nicio ofertă' : money(auction.currentPrice)}</dd></div>
+      <div><dt>Se încheie</dt><dd>{new Date(auction.endsAt).toLocaleString('ro-RO')}</dd></div>
+      {auction.winnerId && <div><dt>Câștigător (ID cont)</dt><dd>{auction.winnerId}</dd></div>}
+    </dl>
+    {canBid && <form className="auction-bid-form" onSubmit={submit}>
+      <Field label={`Oferta ta (${listing.currency})`} type="number" min="0.01" max="999999999999.99" step="0.01"
+        value={amount} onChange={(event) => setAmount(event.target.value)} required />
+      <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Se trimite oferta…' : 'Licitează'}</button>
+    </form>}
+    {auction.status === 'OPEN' && !user && <p><Link className="market-link" to="/login">Autentifică-te</Link> pentru a licita.</p>}
+    {failure && <p className="notice error" role="alert">{failure}</p>}
+    <h3>Istoric oferte</h3>
+    {bids.length ? <ol className="auction-bids">{bids.map((bid) => <li key={bid.id}>
+      {money(bid.amount)} — cont {bid.bidderId}, {new Date(bid.createdAt).toLocaleString('ro-RO')}
+    </li>)}</ol> : <p>Nu au fost plasate oferte.</p>}
+    <p className="auction-live-status">Ofertele și starea se actualizează în timp real.</p>
+  </section>;
 }
 
 function ListingAttributes({ listing }) {
@@ -190,11 +273,22 @@ function ListingAttributes({ listing }) {
         <dd>{typeof value === 'boolean' ? (value ? 'Da' : 'Nu') : String(value)}</dd>
       </div>)}
     </dl>}
+    {category.data?.slug === 'electronics' && <ListingValuation key={listing.id} listing={listing} />}
+    {category.data?.slug === 'game-consoles' && <ConsoleValuation key={listing.id} listing={listing} />}
   </>;
 }
 
 function AttributeField({ definition, value }) {
   const { name, code, required, dataType } = definition;
+  const options = code === 'console_model' ? ['PS5 Disc','PS5 Digital','PS5 Slim Disc','PS5 Slim Digital',
+    'Xbox Series X 1TB','Xbox Series S 512GB','Nintendo Switch Lite Gray','Nintendo Switch OLED White']
+    : code === 'console_condition' ? ['Ca nouă','Bună','Uzată','Defectă'] : null;
+  if (options) return <div className="field"><label htmlFor={code}>{name}</label>
+    <select id={code} name={`attributes.${code}`} required defaultValue={value ?? ''}>
+      <option value="">Alege</option>{[...new Set([...options, ...(value ? [value] : [])])].map(v => <option key={v}>{v}</option>)}
+    </select></div>;
+  if (code === 'controller_count') return <Field label={name} name={`attributes.${code}`} type="number"
+    min="0" max="16" step="1" required defaultValue={value ?? 1} />;
   if (dataType === 'BOOLEAN') return <div className="field">
     <label htmlFor={`attribute-${code}`}>{name}</label>
     <select id={`attribute-${code}`} name={`attributes.${code}`} required={required} defaultValue={String(value ?? '')}>
@@ -213,7 +307,9 @@ export function EditListing() {
   const { user } = useAuth();
   const listing = useResource(listingsApi.find, id);
   return <Resource result={listing}>{(item) => item.sellerId === user.id
-    ? <ListingForm key={id} existing={item} />
+    ? item.listingType === 'AUCTION'
+      ? <p className="market-panel" role="status">Termenii și descrierea licitației nu pot fi modificați după publicare.</p>
+      : <ListingForm key={id} existing={item} />
     : <p role="alert">Poți edita doar anunțurile tale.</p>}</Resource>;
 }
 
@@ -222,6 +318,7 @@ export function ListingForm({ existing }) {
   const { refresh } = useAuth();
   const categories = useResource(loadCategories);
   const [categoryId, setCategoryId] = useState(existing ? String(existing.categoryId) : '');
+  const [listingType, setListingType] = useState(existing?.listingType ?? 'FIXED_PRICE');
   const category = useResource(categoryId ? listingsApi.category : emptyCategory, categoryId);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -231,7 +328,6 @@ export function ListingForm({ existing }) {
   const [photosChanged, setPhotosChanged] = useState(false);
   const heading = existing ? 'Editează anunțul' : 'Publică un anunț';
   const currency = existing?.currency ?? 'RON';
-  const listingType = existing?.listingType ?? 'FIXED_PRICE';
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
 
   async function submit(event) {
@@ -260,8 +356,16 @@ export function ListingForm({ existing }) {
     try {
       const payload = {
         categoryId: Number(categoryId), title, description, listingType,
-        price: fields.get('price') === '' ? null : Number(fields.get('price')), currency, attributes,
+        price: listingType === 'FIXED_PRICE' && fields.get('price') !== '' ? Number(fields.get('price')) : null,
+        currency, attributes,
       };
+      if (listingType === 'AUCTION') {
+        payload.startsAt = new Date(fields.get('startsAt')).toISOString();
+        payload.endsAt = new Date(fields.get('endsAt')).toISOString();
+        payload.startingPrice = Number(fields.get('startingPrice'));
+        payload.reservePrice = fields.get('reservePrice') === '' ? null : Number(fields.get('reservePrice'));
+        payload.minimumIncrement = Number(fields.get('minimumIncrement'));
+      }
       const listing = existing
         ? await listingsApi.update(existing.id, payload, photosChanged ? photos : null)
         : photos.length
@@ -297,13 +401,30 @@ export function ListingForm({ existing }) {
             {items.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
+        {!existing && <div className="field">
+          <label htmlFor="listing-type">Tipul vânzării</label>
+          <select id="listing-type" value={listingType} onChange={(event) => setListingType(event.target.value)}>
+            <option value="FIXED_PRICE">Preț fix</option>
+            <option value="AUCTION">Licitație</option>
+          </select>
+        </div>}
         <Field label="Titlu" name="title" maxLength={200} required defaultValue={existing?.title} />
         <div className="field">
           <label htmlFor="listing-description">Descriere</label>
           <textarea id="listing-description" name="description" rows={5} maxLength={10000} required defaultValue={existing?.description} />
         </div>
         <Field label={`Preț (${currency})`} name="price" type="number" min="0.01" max="999999999999.99" step="0.01"
-          required={listingType === 'FIXED_PRICE'} defaultValue={existing?.price ?? ''} />
+          required={listingType === 'FIXED_PRICE'} hidden={listingType === 'AUCTION'} defaultValue={existing?.price ?? ''} />
+        {listingType === 'AUCTION' && <fieldset className="auction-terms">
+          <legend>Condiții licitație</legend>
+          <Field label="Începe la" name="startsAt" type="datetime-local" required
+            defaultValue={new Date(Date.now() + 5 * 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} />
+          <Field label="Se încheie la" name="endsAt" type="datetime-local" required
+            defaultValue={new Date(Date.now() + 24 * 60 * 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} />
+          <Field label={`Oferta de pornire (${currency})`} name="startingPrice" type="number" min="0.01" max="999999999999.99" step="0.01" required defaultValue="1" />
+          <Field label={`Preț de rezervă (${currency}, opțional)`} name="reservePrice" type="number" min="0.01" max="999999999999.99" step="0.01" />
+          <Field label={`Pas minim (${currency})`} name="minimumIncrement" type="number" min="0.01" max="999999999999.99" step="0.01" required defaultValue="1" />
+        </fieldset>}
         {categoryId && <Resource result={category}>{({ attributes }) => attributes.length > 0 && <fieldset key={categoryId}>
           <legend>Detalii pentru categoria aleasă</legend>
           {attributes.map((definition) => <AttributeField key={definition.code} definition={definition}

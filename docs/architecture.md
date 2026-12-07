@@ -7,14 +7,16 @@ PostgreSQL 17. PostgreSQL persists to a named volume, published only on localhos
 the backend is published on localhost:8081. Swagger is served by the backend.
 An optional IDE/native workflow remains available.
 
-The React authentication UI is served by a third Docker service at localhost:8082.
-Its Nginx runtime proxies `/api/` to the backend and serves SPA routes. Registration,
-login and account/logout use the same-origin session and automatic CSRF fetching.
-See [frontend](frontend.md) for routes and test coverage.
+The React marketplace UI is served by a third Docker service at localhost:8082.
+Its Nginx runtime proxies `/api/` and `/ws/` to the backend and serves SPA routes.
+Registration, login, account/logout and bidding use the same-origin session and
+automatic CSRF fetching. See [frontend](frontend.md) and [auctions](auctions.md).
 
 ```mermaid
 flowchart LR
     React[React UI and Nginx proxy] --> Security[Sessions and CSRF]
+    React --> Socket[WebSocket auction events]
+    Socket --> Service
     Client[Swagger UI or HTTP client] --> Security
     Security --> Controller[REST controllers and request validation]
     Controller --> Service[Services and transactions]
@@ -28,7 +30,7 @@ flowchart LR
 | Package | Responsibility |
 |---|---|
 | `controller` | Versioned HTTP routes, request validation, response status and Location headers |
-| `service` | Category lookup, listing rules, attribute validation, seller selection and transactions |
+| `service` | Category/listing rules, auction lifecycle, bid validation, seller identity and transactions |
 | `repository` | SQL through generated jOOQ tables, persistence and mapping to response DTOs |
 | `dto` | Request/response records, listing type and field validation errors |
 | `config` | OpenAPI documentation, Spring Security and filter-level error responses |
@@ -50,14 +52,18 @@ model is used.
 5. The response contains persisted values, including generated ID and timestamps.
    The controller returns 201 and a relative Location URL.
 
-The service owns the transaction; insertion failures roll back. Read methods use
-read-only transactions. Exceptions are handled centrally; see [API errors](api-errors.md).
-The API offers creation and retrieval only. Update, delete and search are future work.
+The service owns the transaction; insertion failures roll back. Category and ordinary
+listing reads use read-only transactions; auction reads may advance the lifecycle.
+Exceptions are handled centrally; see [API errors](api-errors.md).
+Auction terms are created atomically with the listing. Bidding locks the auction row,
+checks the current leader and increment, then stores the bid and updates the current
+price in one transaction. The scheduler and reads advance scheduled/ended auctions.
+See [auction lifecycle and API](auctions.md).
 
 ## Schema and build lifecycle
 
 Flyway applies migrations automatically at startup. Shared V1/V2 migrations define
-the schema and category data; local V3 supplies the legacy seller; V4 adds authentication. Details and the
+the schema and category data; local V3 supplies the legacy seller; V4 adds authentication. V7 adds auctions and bids. Details and the
 JSONB decision are in [database design](database-design.md).
 
 Native Maven builds use Testcontainers for generation. Docker image builds use

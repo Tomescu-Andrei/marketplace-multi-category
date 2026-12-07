@@ -33,6 +33,7 @@ this handler's scope.
 | 400 | `INVALID_JSON` | Malformed JSON, wrong field type, unknown field, duplicate key, or extra trailing JSON |
 | 400 | `INVALID_PARAMETER` | Invalid path ID, pagination value or parameter type |
 | 400 | `INVALID_LISTING` | Missing fixed price, unsupported currency, or invalid category attributes |
+| 400 | `INVALID_AUCTION` | Invalid auction schedule or reserve price when configuring existing listing |
 | 401 | `UNAUTHENTICATED` | Authentication required, expired session or invalid credentials |
 | 403 | `INVALID_CSRF_TOKEN` | Missing/invalid CSRF token; fetch a token for this session |
 | 403 | `FORBIDDEN` | Operation not permitted |
@@ -40,6 +41,7 @@ this handler's scope.
 | 405 | `METHOD_NOT_ALLOWED` | Unsupported HTTP method; `Allow` header is preserved |
 | 406 | `NOT_ACCEPTABLE` | Response cannot satisfy the requested representation |
 | 409 | `DATA_CONFLICT` | Database integrity conflict; no internal constraint names are returned |
+| 409 | `AUCTION_CONFLICT` | Auction is closed, bid is too low, or seller attempted to bid |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Request media type is not supported |
 | 500 | `INTERNAL_ERROR` | Unexpected failure; generic public message |
 | Other | `HTTP_ERROR` | Other MVC error retaining its HTTP status |
@@ -50,7 +52,9 @@ this handler's scope.
 - Title and description are required and nonblank, limited to 200 and 10000 characters.
 - Listing type must be the string `FIXED_PRICE` or `AUCTION`; numeric enum ordinals are rejected.
 - Prices must be positive, with at most 12 integer digits and 2 decimal places.
-  FIXED_PRICE requires a price; AUCTION may omit it. Monetary values use BigDecimal.
+  FIXED_PRICE requires a price; AUCTION uses `startingPrice`, `reservePrice` and
+  `minimumIncrement` instead. Monetary values use BigDecimal.
+- Auctions need ISO-8601 `startsAt` and `endsAt`, with a maximum duration of 30 days.
 - Currency must be an uppercase, supported ISO 4217 code.
 - Attributes must match the selected category's codes, required flags and scalar types.
   See [database design](database-design.md) for attribute limits and JSONB trade-offs.

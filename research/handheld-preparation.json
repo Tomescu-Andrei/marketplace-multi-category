@@ -1,0 +1,26 @@
+{
+  "csv_sha256": "bf053b595d90db86770950630defa09fadfff09978ecd2e03e861d672fbad161",
+  "seed": 42,
+  "python": "3.12.14",
+  "rows": {
+    "train": 2763,
+    "test": 691
+  },
+  "groups": {
+    "train": 2467,
+    "test": 613,
+    "shared": 0
+  },
+  "training_medians": {
+    "screen_size": 12.83,
+    "rear_camera_mp": 8.0,
+    "front_camera_mp": 5.0,
+    "internal_memory": 32.0,
+    "ram": 4.0,
+    "battery": 3000.0,
+    "weight": 160.0,
+    "release_year": 2015.0,
+    "days_used": 690.0,
+    "normalized_new_price": 5.242434609
+  }
+}
