@@ -92,8 +92,9 @@ batch for the visible page. Public listing responses stay independent of the vie
 V15 stores each user's last view of each listing in `view_history`. Visits
 take a lock on the user row, upsert the timestamp and keep only the newest
 100 rows in one transaction. Reopening a listing moves it to the front.
-Deleting a listing or account cascades to its history entries. Recommendations
-use only public listing content and do not read this table.
+Deleting a listing or account cascades to its history entries. Similar items
+use public content. The private personalized feed uses the viewer's saved and
+recently opened listings.
 
 Personal auctions come from the seller ID and bids grouped by listing for the
 current user. Each inbox entry references the triggering bid and its recipient.
@@ -102,8 +103,16 @@ previous leader and later win while preventing duplicate notices for either even
 The bid preserves the amount at the time of the event. An unread entry has no
 read timestamp. The unread count uses a partial index by recipient.
 
+## V16 trading
+
+Each conversation belongs to a listing and a buyer. The listing determines
+the other participant. Removing an active listing cascades to its messages.
+The bid limits table stores private ceilings separately from the public bid log.
+Auction extensions, final prices and sale timestamps are transactionally
+updated alongside the corresponding state changes. See [local forecasts](trading.md)
+for the model snapshots and metrics view.
+
 ## Deferred behavior
 
-Auction payments and fulfillment, messages and valuation
-tables remain future work. Cloud deployment remains future work. Authentication
+Auction payments, fulfillment and cloud deployment remain future work. Authentication
 supplies new listing sellers; the M1 seller remains as legacy data.

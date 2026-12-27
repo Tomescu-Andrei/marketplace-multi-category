@@ -8,6 +8,19 @@ M3 adds scheduled auctions, concurrent bid validation, bid history and live upda
 The [auction detail page](docs/auctions.md) counts down to opening and closing,
 reconnects after a WebSocket interruption and lets the seller cancel before opening.
 
+## Trading and local estimates
+
+Start the updated backend so Flyway applies V16. The catalog shows active offers.
+Open a listing to visit the seller profile or send a private message. **Mesaje**
+groups conversations by listing and buyer. Under **Anunțurile mele** a seller
+can confirm a fixed-price sale and enter the actual closing price.
+**Pentru tine** suggests unseen items from favorites and viewing history.
+
+Auction details include a private automatic bidding limit, an interactive
+price chart and automatic extensions for last-minute bids.
+See [bidding rules](docs/auctions.md), [trading and local models](docs/trading.md)
+and the [evaluation query](docs/trading.md#prospective-evaluation).
+
 ## Discovery and viewing history
 
 Select a category to show its filters. Use attribute codes returned by
