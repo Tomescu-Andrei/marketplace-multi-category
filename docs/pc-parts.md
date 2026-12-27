@@ -110,8 +110,99 @@ comparisons are exploratory.
 
 The four error columns and coverage refer to the holdout. Only monitors and RAM
 have a new validation winner that also reduced holdout MAE. Spring Boot continues
-to use the verified Ridge artifacts. The tree models are research candidates
-pending export, Java parity tests and independent evaluation.
+to use the verified Ridge artifacts. The following experiment tests whether
+XGBoost is a practical Java candidate for those two product categories.
+
+## XGBoost and Java inference
+
+**Recommendation.** Evaluate RAM first on a fresh catalog snapshot. XGBoost
+reduced RAM MAE by 20.3% on the existing holdout. For monitors the observed
+reduction was 6.8%, with a confidence interval that also permits a regression.
+Both models still have large errors for high-priced hardware. These comparisons
+reuse the exploratory holdout and cannot establish performance on future
+catalogs or local second-hand sales. Production estimates remain on Ridge.
+
+| Category | Test rows | Unique configurations | Ridge MAE (USD) | XGBoost MAE (USD) | MAE reduction and 95% interval (USD) | XGBoost RMSE (USD) | XGBoost R² |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Monitors | 235 | 153 | 151.32 | 141.00 | 10.32 [−5.03, 26.19] | 311.02 | 0.504 |
+| RAM | 540 | 195 | 50.12 | 39.96 | 10.15 [4.59, 16.85] | 92.20 | 0.914 |
+
+The [study](../research/study_pc_inference.py) draws 5,000 paired bootstrap
+samples of complete held-out configurations with replacement (seed 42). Each
+draw measures the mean row-level difference in absolute error, Ridge minus
+XGBoost. The 2.5th and 97.5th percentiles quantify test sample variability
+conditional on these fitted models. The bootstrap does not repeat model
+selection or account for retraining or market shifts.
+
+The [machine-readable results](../research/pc-inference-study.json) include
+four price bands using training quartiles. The highest RAM band (≥179.99 USD,
+151 rows) saw MAE fall from 121.97 to 96.23 USD. In the highest monitor band
+(≥539.475 USD, 53 rows) it fell from 401.99 to 386.84 USD. For a future
+integration, use model-specific intervals. Repeating the five-fold calibration
+described below for XGBoost gave factors of 1.596 for monitors and 1.534 for RAM
+with holdout coverage of 83.0% and 82.4%, respectively.
+
+### Export and parity
+
+The exporter writes two experimental JSON files to the ignored
+`research/prepared/` directory, alongside the parity cases. Each file stores the
+training transforms, category vocabularies, base score and 150 trees. This
+format supports only the dense, single-output square-error regressors used here.
+The [Java evaluator](../research/BenchmarkPcParts.java) converts encoded inputs to
+float, traverses strict less-than splits and sums leaf scores in single precision
+before exponentiating the margin. It uses Jackson with no native ML runtime.
+The exported models occupy 116,646 bytes for monitors and 143,876 bytes for RAM.
+
+The benchmark fails on coverage mismatch, a non-finite result, or a difference
+above 0.000001 USD before currency conversion and rounding. Java matched Python
+on all 775 supported XGBoost rows (maximum absolute difference 5.69 × 10⁻¹⁴ USD
+or less) and correctly declined one unsupported monitor. The production
+`PcPartModels` class also passed on 1,599 scored Ridge rows and 44 unsupported
+rows across the six categories, with a maximum difference below 2.28 × 10⁻¹² USD.
+
+### Local latency
+
+Measurements on an AMD Ryzen 7 6800HS with Windows and Amazon Corretto
+21.0.11+10-LTS. Each cell reports the median of three fresh JVM runs. Model load
+starts after creating the Jackson mapper and reading the test cases. The Ridge
+loader initializes all six models and their intervals together. Each XGBoost
+run loads a single category. The first call occurs immediately after loading.
+After parity checks and 10,000 warm-up calls, each JVM timed 30,000 sequential
+predictions cycling over supported inputs, including attribute encoding.
+
+| Category | Model | Model load (ms) | First prediction (µs) | Warm median (µs) | Warm p95 (µs) |
+|---|---|---:|---:|---:|---:|
+| Graphics cards | Ridge | 37.11 | 331.1 | 0.3 | 0.5 |
+| Monitors | Ridge | 34.62 | 393.8 | 0.4 | 0.5 |
+| Monitors | XGBoost | 32.38 | 609.1 | 2.7 | 3.5 |
+| RAM | Ridge | 38.27 | 451.7 | 0.4 | 0.6 |
+| RAM | XGBoost | 41.20 | 990.0 | 2.8 | 3.9 |
+| Processors | Ridge | 37.42 | 353.8 | 0.5 | 1.0 |
+| Motherboards | Ridge | 35.03 | 335.7 | 0.6 | 0.6 |
+| SSDs | Ridge | 34.71 | 353.7 | 0.5 | 0.5 |
+
+This single-threaded microbenchmark uses `System.nanoTime()`. Timer granularity
+and operating-system scheduling affect short timings. Measurements exclude JVM
+startup, Spring Boot initialization, JSON request parsing, database queries,
+HTTP and concurrent traffic.
+
+To reproduce, complete the setup above through `mvn -f backend/pom.xml test`.
+Run this PowerShell snippet from the repository root with `JAVA_HOME` pointing
+to JDK 21. It reuses the Spring and Jackson libraries from the Maven test
+classpath. The script checks data hashes and matches the original reported
+holdout metrics before recording new timings.
+
+```powershell
+$ErrorActionPreference='Stop'
+$report = [xml](Get-Content -Raw backend/target/surefire-reports/TEST-com.marketplace.PcPartModelsTests.xml)
+$deps = ($report.testsuite.properties.property | Where-Object name -eq 'java.class.path').value.Split(';') | Where-Object { $_ -match '(jackson-(core|databind|annotations)|spring-(core|context|jcl))-[0-9].*\.jar$' }
+$dir = '.verification/pc-study'
+New-Item -ItemType Directory -Force $dir | Out-Null
+$cp = (@($dir,'backend/src/main/resources') + $deps) -join ';'
+& "$env:JAVA_HOME\bin\javac.exe" --release 21 -cp $cp -d $dir backend/src/main/java/com/marketplace/model/PcPartModels.java research/BenchmarkPcParts.java
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python -B research/study_pc_inference.py --classpath $cp
+```
 
 ## Explaining a catalog prediction
 
