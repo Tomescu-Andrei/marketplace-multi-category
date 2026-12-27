@@ -4,6 +4,7 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { activityApi, describeError, listingsApi } from '../auth/api.js';
 import AuctionPanel from './AuctionPanel.jsx';
+import SpecificationFilters, { validateRanges } from './SpecificationFilters.jsx';
 import { FavoriteButton, useFavoriteIds } from './Favorites.jsx';
 import ListingPhotos from './ListingPhotos.jsx';
 import BookLookup, { bookFields } from './BookLookup.jsx';
@@ -36,6 +37,9 @@ const loadCategories = (_, options) => listingsApi.categories(options);
 const PAGE_SIZE = 20;
 
 function Resource({ result, children }) {
+  if (result.error?.status === 400 && result.error.errors?.length) {
+    return <p role="alert" className="notice error">{result.error.errors[0].message}</p>;
+  }
   if (result.error?.status === 404) return <p role="status">Pagina solicitată nu a fost găsită.</p>;
   if (result.error) return <div role="alert" className="notice error">
     {describeError(result.error)} <button type="button" className="market-link" onClick={result.retry}>Încearcă din nou</button>
@@ -52,18 +56,23 @@ function formatPrice({ price, auctionStartingPrice, currency }) {
   return new Intl.NumberFormat('ro-RO', { style: 'currency', currency }).format(price);
 }
 
-export function ListingCatalog({ mine = false, favorites = false }) {
+export function ListingCatalog({ mine = false, favorites = false, history = false }) {
   const [page, setPage] = useState(0);
   const [filters, setFilters] = useState({});
   const [filterError, setFilterError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const categories = useResource(mine || favorites ? emptyCategory : loadCategories);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [categoryId, setCategoryId] = useState('');
+  const catalog = !mine && !favorites && !history;
+  const categories = useResource(catalog ? loadCategories : emptyCategory);
+  const category = useResource(categoryId ? listingsApi.category : emptyCategory, categoryId);
   const query = new URLSearchParams({ ...filters, limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE });
-  const listings = useResource(favorites ? activityApi.favorites : mine ? loadMine : loadCatalog, `?${query}`);
+  const load = history ? activityApi.history : favorites ? activityApi.favorites : mine ? loadMine : loadCatalog;
+  const listings = useResource(load, `?${query}`);
   const marks = useFavoriteIds(!favorites && listings.data ? listings.data.slice(0, PAGE_SIZE).map((row) => row.id) : []);
-  const heading = favorites ? 'Favorite' : mine ? 'Anunțurile mele' : 'Anunțuri';
+  const heading = history ? 'Istoric vizualizări' : favorites ? 'Favorite' : mine ? 'Anunțurile mele' : 'Anunțuri';
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
 
   function updateFavorite(id, save) {
@@ -75,6 +84,11 @@ export function ListingCatalog({ mine = false, favorites = false }) {
   function applyFilters(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const invalid = validateRanges(values, category.data);
+    if (invalid) {
+      setFilterError(invalid);
+      return;
+    }
     const min = values.get('minPrice');
     const max = values.get('maxPrice');
     if (min !== '' && max !== '' && Number(min) > Number(max)) {
@@ -88,6 +102,19 @@ export function ListingCatalog({ mine = false, favorites = false }) {
     setFilters(next);
     setFilterError('');
     setPage(0);
+  }
+
+  async function forget(id) {
+    setBusy(true);
+    setFailure('');
+    try {
+      await activityApi.forget(id);
+      setConfirmClear(false);
+      if (id == null) setPage(0);
+      else if (page > 0 && listings.data.length === 1) setPage(page - 1);
+      listings.retry();
+    } catch { setFailure('Nu am putut actualiza istoricul. Încearcă din nou.'); }
+    finally { setBusy(false); }
   }
 
   async function remove() {
@@ -107,26 +134,39 @@ export function ListingCatalog({ mine = false, favorites = false }) {
 
   return <>
     <div className="market-heading">
-      <div><h1>{heading}</h1><p>{favorites ? 'Anunțurile salvate de tine, începând cu cele mai recente.'
+      <div><h1>{heading}</h1><p>{history ? 'Ultimele 100 de anunțuri deschise din contul tău. Doar tu vezi această listă.'
+        : favorites ? 'Anunțurile salvate de tine, începând cu cele mai recente.'
         : mine ? 'Editează sau șterge anunțurile publicate de tine.' : 'Cele mai noi anunțuri din Piața.'}</p></div>
-      <Link className="primary-button" to="/anunturi/nou">Publică un anunț</Link>
+      {history ? listings.data?.length > 0 && <button className="danger-button" disabled={busy}
+        onClick={() => setConfirmClear(true)}>Șterge istoricul</button>
+        : <Link className="primary-button" to="/anunturi/nou">Publică un anunț</Link>}
     </div>
-    {!mine && !favorites && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
+    {history && confirmClear && <div className="market-panel history-confirm">
+      Ștergi toate vizualizările din acest cont? Anunțurile și favoritele rămân salvate.
+      <div className="listing-actions">
+        <button className="danger-button" disabled={busy} onClick={() => forget()}>Confirmă ștergerea</button>
+        <button className="market-link" disabled={busy} onClick={() => setConfirmClear(false)}>Anulează</button>
+      </div>
+    </div>}
+    {history && failure && <p role="alert" className="notice error">{failure}</p>}
+    {catalog && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
       setFilters({});
+      setCategoryId('');
       setFilterError('');
       setPage(0);
     }}>
       <Field label="Caută după titlu" name="q" type="search" maxLength={200} placeholder="De exemplu, laptop" />
       <div className="field">
         <label htmlFor="catalog-category">Categorie</label>
-        <select id="catalog-category" name="categoryId" disabled={!categories.data}>
+        <select id="catalog-category" name="categoryId" disabled={!categories.data} value={categoryId}
+          onChange={(event) => { setCategoryId(event.target.value); setFilterError(''); }}>
           <option value="">Toate categoriile</option>
           {categories.data?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
         {categories.error && <button className="market-link" type="button" onClick={categories.retry}>Reîncarcă categoriile</button>}
       </div>
       <Field label="Preț minim (RON)" name="minPrice" type="number" min="0" max="999999999999.99" step="0.01" />
-      <Field label="Preț maxim (RON)" name="maxPrice" type="number" min="0" max="999999999999.99" step="0.01" error={filterError} />
+      <Field label="Preț maxim (RON)" name="maxPrice" type="number" min="0" max="999999999999.99" step="0.01" />
       <div className="field">
         <label htmlFor="catalog-sort">Sortează după</label>
         <select id="catalog-sort" name="sort">
@@ -136,6 +176,8 @@ export function ListingCatalog({ mine = false, favorites = false }) {
           <option value="PRICE_DESC">Preț descrescător (RON)</option>
         </select>
       </div>
+      {categoryId && <Resource result={category}>{(data) => <SpecificationFilters key={categoryId} category={data} />}</Resource>}
+      {filterError && <p role="alert" className="notice error">{filterError}</p>}
       <div className="listing-actions">
         <button className="primary-button" type="submit">Caută</button>
         <button className="market-link" type="reset">Resetează filtrele</button>
@@ -153,6 +195,8 @@ export function ListingCatalog({ mine = false, favorites = false }) {
         <strong>{formatPrice(listing)}</strong>
         {(favorites || marks.saved) && <FavoriteButton listing={listing}
           saved={favorites || marks.saved.includes(listing.id)} onChange={updateFavorite} />}
+        {history && <button className="market-link history-remove" disabled={busy}
+          onClick={() => forget(listing.id)}>Elimină din istoric</button>}
         {mine && listing.listingType !== 'AUCTION' && <div className="listing-actions">
           <Link className="primary-button" to={`/anunturi/${listing.id}/editeaza`}>Editează</Link>
           <button className="danger-button" type="button" disabled={busy} onClick={() => {
@@ -170,7 +214,8 @@ export function ListingCatalog({ mine = false, favorites = false }) {
           </div>
         </div>}
       </li>)}
-      </ul> : favorites ? <p className="market-panel">Nu ai salvat încă niciun anunț. <Link className="market-link" to="/anunturi">Vezi anunțurile</Link></p>
+      </ul> : history ? <p className="market-panel">Istoricul este gol. <Link className="market-link" to="/anunturi">Descoperă anunțuri</Link></p>
+        : favorites ? <p className="market-panel">Nu ai salvat încă niciun anunț. <Link className="market-link" to="/anunturi">Vezi anunțurile</Link></p>
         : <p className="market-panel">Nu sunt anunțuri de afișat aici.</p>}
       {(page > 0 || items.length > PAGE_SIZE) && <nav className="listing-actions" aria-label="Paginare">
         <button className="primary-button" type="button" disabled={page === 0 || busy} onClick={() => { setPendingDelete(null); setPage(page - 1); }}>Înapoi</button>
@@ -184,11 +229,22 @@ export function ListingCatalog({ mine = false, favorites = false }) {
 export function ListingDetail() {
   const { id } = useParams();
   const listing = useResource(listingsApi.find, id);
+  const { user } = useAuth();
+  const viewedId = listing.data?.id;
+  const [historyFailed, setHistoryFailed] = useState(false);
+  useEffect(() => {
+    setHistoryFailed(false);
+    if (!user || !viewedId) return;
+    let active = true;
+    activityApi.remember(viewedId).catch(() => { if (active) setHistoryFailed(true); });
+    return () => { active = false; };
+  }, [user?.id, viewedId]);
   const marks = useFavoriteIds(listing.data ? [listing.data.id] : []);
   useEffect(() => { document.title = listing.data ? `${listing.data.title} · Piața` : 'Detalii anunț · Piața'; }, [listing.data]);
 
   return <>
     <Link className="market-link" to="/anunturi">← Toate anunțurile</Link>
+    {historyFailed && <p role="status">Vizualizarea nu a putut fi salvată în istoric.</p>}
     <Resource result={listing}>{(item) => <article className="market-panel listing-detail">
       <h1>{item.title}</h1>
       {marks.failed && <button className="market-link" type="button" onClick={marks.retry}>Reîncarcă favoritele</button>}
@@ -199,7 +255,28 @@ export function ListingDetail() {
       {item.listingType === 'AUCTION' && <AuctionPanel key={item.id} listing={item} />}
       <ListingAttributes listing={item} />
     </article>}</Resource>
+    {viewedId && <Recommendations key={viewedId} id={viewedId} />}
   </>;
+}
+
+function Recommendations({ id }) {
+  const result = useResource(listingsApi.similar, id);
+  if (!result.data?.length && !result.error) return null;
+  return <section className="recommendations" aria-labelledby="related-title">
+    <h2 id="related-title">Anunțuri similare</h2>
+    {result.error ? <button className="market-link" onClick={result.retry}>Reîncarcă recomandările</button>
+      : <ul className="listing-grid">{result.data.map(({ listing, matchingAttributes }) => {
+        const shared = matchingAttributes.slice(0, 2).map((code) => listing.attributes[code]).join(' · ');
+        return <li key={listing.id} className="market-panel">
+          <Link className="listing-card-link" to={`/anunturi/${listing.id}`}>
+            {listing.imageUrls?.[0] && <img className="listing-cover" src={listing.imageUrls[0]} alt="" loading="lazy" />}
+            <h3 className="market-link">{listing.title}</h3>
+          </Link>
+          <p>{shared ? 'În comun · ' + shared : 'Titlu similar'}</p>
+          <strong>{formatPrice(listing)}</strong>
+        </li>;
+      })}</ul>}
+  </section>;
 }
 
 function ListingAttributes({ listing }) {

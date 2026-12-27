@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +11,10 @@ vi.mock('./auth/api.js', async (original) => ({
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
   activityApi: { unread: vi.fn(), notifications: vi.fn(), read: vi.fn(), auctions: vi.fn(),
+    history: vi.fn(), remember: vi.fn(), forget: vi.fn(),
     favorites: vi.fn(), favoriteIds: vi.fn(), setFavorite: vi.fn() },
   listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
+    similar: vi.fn(),
     create: vi.fn(), update: vi.fn(), remove: vi.fn(), estimatePcPart: vi.fn(), lookupBook: vi.fn() },
 }));
 const account = { id: 2, username: 'ana.demo', email: 'seller@example.test', displayName: 'Ana', createdAt: '2026-11-01T10:00:00Z' };
@@ -23,6 +25,8 @@ beforeEach(() => {
   authApi.me.mockResolvedValue(null);
   authApi.logout.mockResolvedValue(null);
   activityApi.unread.mockResolvedValue(0);
+  listingsApi.similar.mockResolvedValue([]);
+  activityApi.remember.mockResolvedValue(null);
   activityApi.favoriteIds.mockResolvedValue([]);
 });
 
@@ -220,11 +224,12 @@ describe('listing screens', () => {
     expect(screen.queryByLabelText(/necitit/)).not.toBeInTheDocument();
   });
 
-  it.each(['/favorite', '/licitatii', '/notificari'])('requires login for %s', async (path) => {
+  it.each(['/favorite', '/licitatii', '/notificari', '/istoric'])('requires login for %s', async (path) => {
     mount(path);
     expect(await screen.findByLabelText('Username sau e-mail')).toBeVisible();
     expect(activityApi.unread).not.toHaveBeenCalled();
     expect(activityApi.favorites).not.toHaveBeenCalled();
+    expect(activityApi.history).not.toHaveBeenCalled();
     expect(activityApi.auctions).not.toHaveBeenCalled();
     expect(activityApi.notifications).not.toHaveBeenCalled();
   });
@@ -341,6 +346,58 @@ describe('listing screens', () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('combines text, boolean and numeric filters and resets them on category changes', async () => {
+    mount('/anunturi');
+    await screen.findByRole('option', { name: 'Electronics' });
+    const category = screen.getByLabelText('Categorie');
+    fireEvent.change(category, { target: { value: '1' } });
+    fireEvent.change(await screen.findByLabelText('Marcă'), { target: { value: 'Lenovo' } });
+    fireEvent.change(screen.getByLabelText('An minim'), { target: { value: '2021' } });
+    fireEvent.change(screen.getByLabelText('An maxim'), { target: { value: '2019' } });
+    fireEvent.change(screen.getByLabelText('Original packaging'), { target: { value: 'false' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Caută' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('valoarea minimă');
+    fireEvent.change(screen.getByLabelText('An maxim'), { target: { value: '2024' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Caută' }));
+    expect(await screen.findByRole('link', { name: 'Laptop' })).toBeVisible();
+    expect(Object.fromEntries(new URLSearchParams(listingsApi.list.mock.calls.at(-1)[1]))).toMatchObject({
+      'spec.brand': 'Lenovo', 'spec.packaging': 'false', 'minSpec.year': '2021', 'maxSpec.year': '2024',
+    });
+    fireEvent.change(category, { target: { value: '2' } });
+    expect(await screen.findByLabelText('Autor')).toBeVisible();
+    expect(screen.queryByLabelText('Marcă')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resetează filtrele' }));
+    expect(screen.queryByLabelText('Autor')).not.toBeInTheDocument();
+  });
+
+  it('shows recommendations publicly without tracking anonymous views', async () => {
+    listingsApi.similar.mockResolvedValue([{ listing: { ...listing, id: 8, title: 'ThinkPad' }, matchingAttributes: ['brand'] }]);
+    mount('/anunturi/5');
+    expect(await screen.findByRole('link', { name: 'ThinkPad' })).toHaveAttribute('href', '/anunturi/8');
+    expect(screen.getByText('În comun · Lenovo')).toBeVisible();
+    expect(activityApi.remember).not.toHaveBeenCalled();
+  });
+
+  it('records only the viewed listing and allows individual removal and confirmed clearing', async () => {
+    authApi.me.mockResolvedValue(account);
+    const earlier = { ...listing, id: 7, title: 'Monitor' };
+    activityApi.history.mockResolvedValueOnce([listing, earlier]).mockResolvedValueOnce([earlier]).mockResolvedValue([]);
+    activityApi.forget.mockResolvedValue(null);
+    mount('/anunturi/5');
+    expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
+    expect(activityApi.remember).toHaveBeenCalledWith(5);
+    fireEvent.click(screen.getByRole('link', { name: 'Istoric' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Elimină din istoric' }))[0]);
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Laptop' })).not.toBeInTheDocument());
+    expect(await screen.findByRole('link', { name: 'Monitor' })).toHaveAttribute('href', '/anunturi/7');
+    expect(activityApi.forget).toHaveBeenCalledWith(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Șterge istoricul' }));
+    expect(activityApi.forget).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmă ștergerea' }));
+    expect(await screen.findByText(/Istoricul este gol/)).toBeVisible();
+    expect(activityApi.forget).toHaveBeenLastCalledWith(undefined);
   });
 
   it('combines catalog filters in the same request', async () => {

@@ -262,6 +262,20 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 
 .catalog-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; align-items: start; margin-bottom: 24px; }
 .catalog-filter .field, .catalog-filter .listing-actions { margin: 0; }
+.catalog-filter .notice { grid-column: 1 / -1; margin: 0; }
+.spec-filters { grid-column: 1 / -1; min-inline-size: 0; padding: 14px; border: 1px solid var(--market-border); border-radius: 12px; }
+.spec-filters > legend { padding-inline: 8px; font-size: 14px; font-weight: 750; }
+.spec-filters > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 14px; }
+.spec-range { display: flex; min-inline-size: 0; gap: 6px; }
+.spec-range legend { font-size: 11px; margin-bottom: 8px; font-weight: 750; }
+.spec-range input { min-width: 0; width: 50%; padding: 11px; border: 1px solid var(--market-border); border-radius: 8px; color: inherit; background: var(--market-field); }
+.history-remove { margin-top: 16px; font-size: 14px; }
+.history-confirm { margin-bottom: 22px; }
+.recommendations { margin-top: 36px; }
+.recommendations h2 { margin-bottom: 16px; }
+.recommendations h3 { font-weight: 750; }
+.recommendations li { overflow-wrap: anywhere; }
+.recommendations p { font-size: 13px; }
 .catalog-filter .listing-actions { grid-column: 1 / -1; }
 .catalog-filter select { width: 100%; padding: 11px; border: 1px solid var(--market-border); border-radius: 8px; background: var(--market-field); }
 .listing-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

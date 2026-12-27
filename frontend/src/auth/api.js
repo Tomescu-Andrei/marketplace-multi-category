@@ -64,6 +64,7 @@ export const listingsApi = {
   estimateHandheld: (values) => mutate('/valuations/handheld', values),
   estimateLaptop: (values) => mutate('/valuations/laptop', values),
   list: (options, query = '') => request(`/listings${query}`, options),
+  similar: (id, options) => request(`/listings/${encodeURIComponent(id)}/similar`, options),
   mine: (options, query) => request(`/listings/mine${query}`, options),
   find: (id, options) => request(`/listings/${encodeURIComponent(id)}`, options),
   categories: (options) => request('/categories', options),
@@ -88,6 +89,9 @@ export const listingsApi = {
 };
 
 export const activityApi = {
+  history: (query, options) => request(`/history${query}`, options),
+  remember: (id) => mutate(`/history/${encodeURIComponent(id)}`, undefined, 'PUT'),
+  forget: (id) => mutate(id == null ? '/history' : `/history/${encodeURIComponent(id)}`, undefined, 'DELETE'),
   favorites: (query, options) => request(`/favorites${query}`, options),
   favoriteIds: (ids, options) => request(`/favorites/ids?listingIds=${ids}`, options),
   setFavorite: (id, save) => mutate(`/favorites/${encodeURIComponent(id)}`, undefined, save ? 'PUT' : 'DELETE'),

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
+import { History } from 'lucide-react';
 import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
@@ -30,6 +31,7 @@ function Layout({ children, marketplace, unread }) {
       {user && <Link to="/anunturi/ale-mele">Anunțurile mele</Link>}
       {user && <>
         <Link to="/favorite"><Heart size={17} aria-hidden="true" /> Favorite</Link>
+        <Link to="/istoric"><History size={17} aria-hidden="true" /> Istoric</Link>
         <Link to="/licitatii"><Gavel size={17} aria-hidden="true" /> Licitațiile mele</Link>
         <NotificationLink count={unread.data} />
       </>}
@@ -134,6 +136,7 @@ function Account({ unread }) {
       <Link className="primary-button secondary-button" to="/anunturi"><Package2 size={20} aria-hidden="true" /> Vezi anunțurile</Link>
       <Link className="primary-button secondary-button" to="/anunturi/ale-mele"><UserRound size={20} aria-hidden="true" /> Anunțurile mele</Link>
       <Link className="primary-button secondary-button" to="/favorite"><Heart size={20} aria-hidden="true" /> Favorite</Link>
+      <Link className="primary-button secondary-button" to="/istoric"><History size={20} aria-hidden="true" /> Istoric vizualizări</Link>
       <Link className="primary-button secondary-button" to="/licitatii"><Gavel size={20} aria-hidden="true" /> Licitațiile mele</Link>
       <NotificationLink className="primary-button secondary-button" count={unread.data} />
     </nav>
@@ -151,7 +154,7 @@ export default function App() {
   const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const unread = useUnreadCount();
-  const personal = ['/favorite', '/licitatii', '/notificari'].includes(path);
+  const personal = ['/favorite', '/licitatii', '/notificari', '/istoric'].includes(path);
   const marketplace = personal || path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
   const requiresSession = personal || !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
     /^\/anunturi\/[^/]+\/editeaza$/.test(path);
@@ -168,6 +171,7 @@ export default function App() {
         <Route path="/register" element={<AuthForm key="register" registering />} />
         <Route path="/cont" element={<Account unread={unread} />} />
         <Route path="/favorite" element={user ? <ListingCatalog key={user.id} favorites /> : <Navigate to="/login" replace />} />
+        <Route path="/istoric" element={user ? <ListingCatalog key={`history-${user.id}`} history /> : <Navigate to="/login" replace />} />
         <Route path="/licitatii" element={user ? <MyAuctions /> : <Navigate to="/login" replace />} />
         <Route path="/notificari" element={user ? <Notifications unread={unread} /> : <Navigate to="/login" replace />} />
         <Route path="*" element={<div className="form-content"><h2>Pagina nu a fost găsită.</h2><Link className="primary-button" to="/">Înapoi la început <ArrowRight size={18} /></Link></div>} />
