@@ -744,7 +744,8 @@ class MarketplaceApplicationTests {
 
     @ParameterizedTest
     @WithAnonymousUser
-    @ValueSource(strings = {"/api/v1/history", "/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
+    @ValueSource(strings = {"/api/v1/conversations", "/api/v1/conversations/1",
+            "/api/v1/history", "/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
             "/api/v1/notifications", "/api/v1/notifications/unread-count"})
     void personalActivityRequiresLogin(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -825,6 +826,40 @@ class MarketplaceApplicationTests {
         sendBid(id, bidder, 100);
         closeAuction(id);
         mvc.perform(get("/api/v1/notifications").with(user(bidder))).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void conversationsArePrivateAndProfilesDoNotDiscloseContactDetails() throws Exception {
+        long id = publishTestListing(VALID_LISTING);
+        String customer = newBidder(), intruder = newBidder();
+        long seller = dsl.select(LISTINGS.SELLER_ID).from(LISTINGS).where(LISTINGS.ID.eq(id)).fetchSingle().value1();
+        mvc.perform(get("/api/v1/sellers/" + seller).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.seller.email").doesNotExist())
+                .andExpect(jsonPath("$.seller.passwordHash").doesNotExist()).andExpect(jsonPath("$.listings[0].id").value(id));
+        String contact = "/api/v1/listings/" + id + "/messages";
+        String text = "{\"body\":\"  Salut  \"}";
+        mvc.perform(post(contact).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(text)).andExpect(status().isNotFound());
+        mvc.perform(post(contact).with(user(customer)).contentType(MediaType.APPLICATION_JSON).content(text))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(contact).with(user(customer)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"body\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(contact).with(user(customer)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(text))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.body").value("Salut"));
+        }
+        String inbox = "/api/v1/conversations";
+        var result = mvc.perform(get(inbox)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].unread").value(2)).andReturn();
+        String thread = inbox + "/" + objectMapper.readTree(result.getResponse().getContentAsByteArray()).get(0).get("id").asLong();
+        mvc.perform(get(thread).with(user(intruder))).andExpect(status().isNotFound());
+        mvc.perform(post(thread).with(user(intruder)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(text))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(thread + "/read?through=9999").with(user(intruder)).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(put(thread + "/read?through=9999").with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(inbox)).andExpect(jsonPath("$[0].unread").value(0));
+        mvc.perform(post(thread).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(text)).andExpect(status().isCreated());
+        mvc.perform(get(thread).with(user(customer))).andExpect(jsonPath("$.messages.length()").value(3))
+                .andExpect(jsonPath("$.conversation.unread").value(1));
     }
 
     @Test

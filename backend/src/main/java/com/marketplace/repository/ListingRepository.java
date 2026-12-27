@@ -130,6 +130,11 @@ public class ListingRepository {
         return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId), List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()));
     }
 
+    public List<ListingResponse> sellerOffers(long sellerId, int limit, int offset) {
+        return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId).and(LISTINGS.STATUS.eq("ACTIVE")),
+                List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()));
+    }
+
     public boolean recordSale(long listingId, BigDecimal price) {
         return dsl.update(LISTINGS).set(LISTINGS.STATUS, "SOLD").set(LISTINGS.FINAL_PRICE, price)
                 .set(LISTINGS.SOLD_AT, OffsetDateTime.now()).set(LISTINGS.UPDATED_AT, OffsetDateTime.now())
