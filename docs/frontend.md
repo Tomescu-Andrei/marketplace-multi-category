@@ -17,6 +17,7 @@ storage is unavailable, without persisting the choice.
 |---|---|
 | `/` | Homepage with search, category counts, popular auctions, personalized picks and recent listings |
 | `/dashboard` | Private buyer activity and seller statistics for 7, 30 or 90 days |
+| `/admin/ai` | [AI evaluation](trading.md#ai-dashboard) for authorized accounts, including local forecasts and offline comparisons |
 | `/anunturi` | Public catalog with title search, category, RON price range, sorting and 20 listings per page |
 | `/anunturi/:id` | Public listing detail with category attributes, photo thumbnails and enlarged view |
 | `/anunturi/nou` | Fixed-price or auction listing form in RON; visitors return here after login |

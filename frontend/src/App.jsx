@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCirc
 import Brand from './components/Brand.jsx';
 import { History, MessagesSquare, Sparkles, LayoutDashboard, Menu, X } from 'lucide-react';
 import { Home, Dashboard } from './Overview.jsx';
+import AiDashboard from './AiDashboard.jsx';
 import { Inbox, Conversation, SellerProfile, Suggestions } from './Trading.jsx';
 import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
@@ -149,6 +150,7 @@ function Account({ unread }) {
     <h2>Salut, {user.displayName}.</h2><p className="form-intro">Bine ai venit în contul tău.</p>
     {(failure || error) && <div className="notice error" role="alert">{failure || error}</div>}
     <nav className="account-actions" aria-label="Acțiuni marketplace">
+      {user.aiAdmin && <Link className="primary-button secondary-button" to="/admin/ai"><Sparkles size={20} /> Evaluare AI</Link>}
       <Link className="primary-button secondary-button" to="/dashboard"><LayoutDashboard size={20} /> Panoul meu</Link>
       <Link className="primary-button" to="/anunturi/nou"><Plus size={20} aria-hidden="true" /> Publică un anunț</Link>
       <Link className="primary-button secondary-button" to="/anunturi"><Package2 size={20} aria-hidden="true" /> Vezi anunțurile</Link>
@@ -175,7 +177,7 @@ export default function App() {
   const { pathname, search } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const unread = useUnreadCount();
-  const personal = ['/dashboard', '/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
+  const personal = ['/admin/ai', '/dashboard', '/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
     || path.startsWith('/mesaje/');
   const marketplace = personal || path.startsWith('/vanzatori/') || path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
   const requiresSession = personal || !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
@@ -184,6 +186,7 @@ export default function App() {
     : requiresSession && status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
       : <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/admin/ai" element={user?.aiAdmin ? <AiDashboard key={user.id} /> : <Navigate to={user ? '/cont' : '/login'} replace />} />
         <Route path="/dashboard" element={user ? <Dashboard key={user.id} user={user} /> : <Navigate to="/login" replace />} />
         <Route path="/anunturi" element={<ListingCatalog key={search} />} />
         <Route path="/vanzatori/:id" element={<SellerProfile key={path} />} />

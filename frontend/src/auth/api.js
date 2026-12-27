@@ -54,6 +54,7 @@ export const authApi = {
 };
 
 export const overviewApi = {
+  ai: (options) => request('/admin/ai', options),
   home: (options) => request('/home', options),
   dashboard: (days, offset, options) => request('/dashboard?days=' + days + '&offset=' + offset, options),
 };

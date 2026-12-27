@@ -8,7 +8,7 @@ import { ApiError, activityApi, auctionApi, authApi, listingsApi, overviewApi, t
 
 vi.mock('./auth/api.js', async (original) => ({
   ...await original(),
-  overviewApi: { home: vi.fn(), dashboard: vi.fn() },
+  overviewApi: { home: vi.fn(), dashboard: vi.fn(), ai: vi.fn() },
   tradingApi: { suggestions: vi.fn() },
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
@@ -30,6 +30,37 @@ beforeEach(() => {
   listingsApi.similar.mockResolvedValue([]);
   activityApi.remember.mockResolvedValue(null);
   activityApi.favoriteIds.mockResolvedValue([]);
+});
+
+describe('AI evaluation', () => {
+  it('does not request private results for a regular account', async () => {
+    authApi.me.mockResolvedValue(account);
+    mount('/admin/ai');
+    expect(await screen.findByText('Salut, Ana.')).toBeVisible();
+    expect(overviewApi.ai).not.toHaveBeenCalled();
+  });
+  it('separates local outcomes by currency and external models by scale', async () => {
+    authApi.me.mockResolvedValue({ ...account, aiAdmin: true });
+    const segment = { category: 'Laptopuri', type: 'FIXED_PRICE', currency: 'RON', version: 'local-knn-v2',
+      listings: 4, estimates: 2, sold: 1, predicted: 1, mae: 50, rmse: 50, r2: null, p95Micros: 10 };
+    overviewApi.ai.mockResolvedValue({
+      segments: [segment, { ...segment, currency: 'EUR', predicted: 0 }],
+      recent: [{ ...segment, prediction: 1600, actual: 1550, soldAt: '2026-11-30T10:00:00Z' }],
+      experiments: [{ slug: 'ram', algorithm: 'XGBoost', active: true, unit: 'USD', version: 'ram-v1',
+        rows: 80, mae: 39, medianMae: 100, rmse: 90, r2: 0.9, importance: { modules: 11 } },
+      { slug: 'handheld', algorithm: 'Random Forest', active: true, unit: 'NORMALIZED', version: 'v1',
+        rows: 100, mae: .2, medianMae: .5, rmse: .3, r2: .85 }],
+    });
+    mount('/admin/ai');
+    expect(await screen.findByText('50%')).toBeVisible();
+    expect(screen.getByText('Număr module')).toBeVisible();
+    expect(screen.getByRole('img', { name: /Estimări și rezultate/ })).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Monedă'), { target: { value: 'EUR' } });
+    expect(screen.queryByRole('img', { name: /Estimări și rezultate/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Categorie experimentală'), { target: { value: 'handheld' } });
+    expect(screen.getByText(/scor normalizat/)).toBeVisible();
+    expect(screen.queryByText('Număr module')).toBeNull();
+  });
 });
 
 describe('authentication screens', () => {
