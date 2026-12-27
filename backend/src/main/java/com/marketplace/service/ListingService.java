@@ -222,6 +222,13 @@ public class ListingService {
     private static Map<String, JsonNode> validatePcPart(Map<String, JsonNode> attributes) {
         var result = new HashMap<>(attributes);
         attributes.forEach((code, value) -> {
+            if (code.equals("age_months")) {
+                if (value == null || value.isNull()) result.remove(code);
+                else if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0 || value.asInt() > 600) {
+                    throw new InvalidListingException("attributes.age_months", "Introdu o vechime între 0 și 600 de luni întregi.");
+                }
+                return;
+            }
             if (value.isTextual()) {
                 String label = value.textValue().strip();
                 if (label.length() > 100) {

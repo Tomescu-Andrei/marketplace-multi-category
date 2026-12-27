@@ -141,6 +141,23 @@ public class ListingRepository {
 
     public record ConsoleComparable(Map<String, JsonNode> attributes, BigDecimal price) {}
 
+    public List<BigDecimal> pcPartPrices(long categoryId, Long excludeId, String currency,
+                                         Map<String, JsonNode> specs, int ageTolerance, int limit) {
+        var required = new java.util.HashMap<>(specs);
+        var age = required.remove("age_months");
+        var attributes = org.jooq.impl.DSL.field("lower(({0} - 'age_months')::text)::jsonb", JSONB.class, LISTINGS.ATTRIBUTES);
+        var expected = org.jooq.impl.DSL.field("lower({0}::text)::jsonb", JSONB.class,
+                org.jooq.impl.DSL.val(serialize(required)));
+        var ageMonths = org.jooq.impl.DSL.field("({0}->>'age_months')::int", Integer.class, LISTINGS.ATTRIBUTES);
+        return dsl.select(LISTINGS.PRICE).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(categoryId), excludeId == null ? noCondition() : LISTINGS.ID.ne(excludeId),
+                        LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"), LISTINGS.STATUS.eq("ACTIVE"),
+                        LISTINGS.CURRENCY.eq(currency), attributes.eq(expected),
+                        age == null ? noCondition() : ageMonths.between(age.asInt() - ageTolerance, age.asInt() + ageTolerance))
+                .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()).limit(limit)
+                .fetch(LISTINGS.PRICE);
+    }
+
     public record BookComparable(String condition, BigDecimal price) {}
     public List<BookComparable> bookComparables(ListingResponse target, String isbn) {
         var condition = org.jooq.impl.DSL.field("{0}->>'book_condition'", String.class, LISTINGS.ATTRIBUTES);

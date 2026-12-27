@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.CATEGORIES;
 import static com.marketplace.jooq.Tables.USERS;
 import static com.marketplace.jooq.Tables.AUCTIONS;
 import static com.marketplace.jooq.Tables.BIDS;
@@ -118,7 +119,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(12);
+        assertThat(flyway.info().applied()).hasSize(13);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -204,6 +205,167 @@ class MarketplaceApplicationTests {
         }
         mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.amount").value(30.0)).andExpect(jsonPath("$.currency").value("RON"));
+    }
+
+    @Test
+    void catalogLookupReturnsDistinctSpecificationsWithoutPrices() throws Exception {
+        mvc.perform(get("/api/v1/products/pc-parts/processors").param("q", "7800x3d"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].attributes.part_model").value("Ryzen 7 7800X3D"))
+                .andExpect(jsonPath("$[0].attributes.base_clock_ghz").value(4.2))
+                .andExpect(jsonPath("$[0].attributes.price").doesNotExist());
+        mvc.perform(get("/api/v1/products/pc-parts/ssds").param("q", "P3 Plus"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].attributes.capacity_gb").isNumber());
+        mvc.perform(get("/api/v1/products/pc-parts/ssds").param("q", " "))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void previewsBeforePublicationAndFiltersByConditionAndAgeWithoutWriting() throws Exception {
+        var gpu = pcPart("graphics-cards");
+        var attrs = gpu.putObject("attributes").put("brand", "Sapphire")
+                .put("gpu_model", "RX 9060 XT 16 GB").put("part_condition", "Bună");
+        var draft = objectMapper.createObjectNode().put("categoryId", gpu.get("categoryId").asLong())
+                .put("currency", "RON");
+        draft.set("attributes", attrs);
+        var path = "/api/v1/valuations/pc-part/preview";
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.catalogRon").value(1820.58))
+                .andExpect(jsonPath("$.exchangeRateDate").value("2025-07-23"))
+                .andExpect(jsonPath("$.catalogLowRon").value(org.hamcrest.Matchers.lessThan(1820.58)))
+                .andExpect(jsonPath("$.catalogHighRon").value(org.hamcrest.Matchers.greaterThan(1820.58)))
+                .andExpect(jsonPath("$.localLow").doesNotExist());
+        assertThat(dsl.fetchCount(LISTINGS)).isZero();
+        publishPart(gpu);
+        for (int months : List.of(6, 12, 18, 19)) {
+            attrs.put("age_months", months);
+            publishPart(gpu.put("price", months * 100));
+        }
+        for (int months : List.of(24, 25)) {
+            attrs.put("age_months", months);
+            publishPart(gpu.put("price", 750));
+        }
+        attrs.put("age_months", 12);
+        attrs.put("part_condition", "Ca nouă");
+        for (int price : List.of(1400, 1500, 1600)) publishPart(gpu.put("price", price));
+        attrs.put("part_condition", "Bună");
+        draft.put("listingId", publishPart(gpu.put("price", 9000)));
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.comparableCount").value(3))
+                .andExpect(jsonPath("$.localLow").value(900.0)).andExpect(jsonPath("$.localMedian").value(1200.0))
+                .andExpect(jsonPath("$.localHigh").value(1500.0))
+                .andExpect(jsonPath("$.otherCondition.condition").value("Ca nouă"))
+                .andExpect(jsonPath("$.otherCondition.median").value(1500.0))
+                .andExpect(jsonPath("$.older.ageMonths").value(24))
+                .andExpect(jsonPath("$.older.comparableCount").value(3))
+                .andExpect(jsonPath("$.older.median").value(750.0));
+        attrs.put("part_condition", "Uzată");
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.comparableCount").value(0));
+        attrs.put("age_months", -1);
+        mvc.perform(post(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("attributes.age_months"));
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void pcPartCatalogMatchesPythonAndKeepsLocalComparisonsSeparate() throws Exception {
+        var gpu = pcPart("graphics-cards");
+        var attrs = gpu.putObject("attributes").put("brand", "Sapphire")
+                .put("gpu_model", "RX 9060 XT 16 GB").put("part_condition", "Bună");
+        mvc.perform(get("/api/v1/categories/" + gpu.get("categoryId").asLong()))
+                .andExpect(jsonPath("$.suggestions.gpu_model").value(org.hamcrest.Matchers.hasItem("RX 9060 XT 16 GB")));
+        String path = "/api/v1/valuations/pc-part/" + publishPart(gpu);
+        mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.catalogUsd").value(421.15))
+                .andExpect(jsonPath("$.localMedian").doesNotExist())
+                .andExpect(jsonPath("$.comparableCount").value(0));
+        publishPart(gpu.put("currency", "EUR"));
+        gpu.put("currency", "RON");
+        attrs.put("part_condition", "Uzată");
+        publishPart(gpu);
+        attrs.put("part_condition", "Bună").put("brand", " sapphire ");
+        for (int price : List.of(1000, 1100)) publishPart(gpu.put("price", price));
+        mvc.perform(post(path).with(csrf())).andExpect(jsonPath("$.comparableCount").value(2))
+                .andExpect(jsonPath("$.localMedian").doesNotExist());
+        for (int price : List.of(1200, 9000)) publishPart(gpu.put("price", price));
+        mvc.perform(post(path).with(csrf())).andExpect(jsonPath("$.catalogUsd").value(421.15))
+                .andExpect(jsonPath("$.currency").value("RON")).andExpect(jsonPath("$.localMedian").value(1150.0))
+                .andExpect(jsonPath("$.comparableCount").value(4));
+        for (int price : List.of(1300, 1400)) publishPart(gpu.put("price", price));
+        mvc.perform(post(path).with(csrf())).andExpect(jsonPath("$.comparableCount").value(5))
+                .andExpect(jsonPath("$.localMedian").value(1300.0));
+        attrs.put("gpu_model", "Model necunoscut");
+        mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(gpu)).with(csrf()))
+                .andExpect(jsonPath("$.catalogUsd").doesNotExist()).andExpect(jsonPath("$.comparableCount").value(0));
+    }
+
+    @Test
+    void monitorAndRamPredictionsMatchPythonAndRejectInvalidInputs() throws Exception {
+        var monitor = pcPart("monitors");
+        monitor.putObject("attributes").put("brand", "KOORUI").put("screen_inches", 24)
+                .put("width_px", 1920).put("height_px", 1080).put("refresh_hz", 165)
+                .put("panel_type", "IPS").put("part_condition", "Ca nouă");
+        mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(monitor)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.catalogUsd").value(154.78));
+        var ram = pcPart("ram");
+        var attrs = ram.putObject("attributes").put("brand", "G.Skill").put("ddr_type", "DDR5")
+                .put("speed_mts", 6000).put("modules", 2).put("module_gb", 16).put("part_condition", "Nouă");
+        mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(ram)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.catalogUsd").value(131.17));
+        for (double invalid : List.of(0.0, -1.0, 1.5)) {
+            attrs.put("modules", invalid);
+            mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(ram.toString())).andExpect(status().isBadRequest());
+        }
+        attrs.put("modules", 2).put("part_condition", "invalid");
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(ram.toString())).andExpect(status().isBadRequest());
+        var laptop = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(laptop)).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"processors,290.51,core_count", "motherboards,178.00,memory_slots", "ssds,190.38,capacity_gb"})
+    void newPartListingsUseSpecificationsForAiAndExactModelForLocalPrices(
+            String slug, double catalogUsd, String integerField) throws Exception {
+        var body = pcPart(slug);
+        var attrs = body.putObject("attributes").put("part_condition", "Bună");
+        switch (slug) {
+            case "processors" -> attrs.put("brand", "AMD").put("part_model", "Ryzen 7 7800X3D")
+                    .put("microarchitecture", "Zen 4").put("core_count", 8).put("base_clock_ghz", 4.2).put("tdp_w", 120);
+            case "motherboards" -> attrs.put("brand", "Asus").put("part_model", "PRIME B550M-A WIFI II")
+                    .put("socket", "AM4").put("chipset", "B550").put("board_format", "Micro ATX")
+                    .put("memory_slots", 4).put("max_memory_gb", 128);
+            case "ssds" -> attrs.put("brand", "Crucial").put("part_model", "P3 Plus")
+                    .put("capacity_gb", 2000).put("drive_format", "M.2-2280").put("drive_interface", "M.2 PCIe 4.0 X4");
+        }
+        String path = "/api/v1/valuations/pc-part/" + publishPart(body);
+        for (int price : List.of(400, 500, 600)) publishPart(body.put("price", price));
+        attrs.put("part_model", "Alt model");
+        publishPart(body.put("price", 9000));
+        mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.catalogUsd").value(catalogUsd))
+                .andExpect(jsonPath("$.localMedian").value(500.0))
+                .andExpect(jsonPath("$.comparableCount").value(3));
+        attrs.put(integerField, 1.5);
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("attributes." + integerField));
+    }
+
+    private com.fasterxml.jackson.databind.node.ObjectNode pcPart(String slug) throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        return body.put("categoryId", dsl.select(CATEGORIES.ID).from(CATEGORIES)
+                .where(CATEGORIES.SLUG.eq(slug)).fetchSingle().value1()).put("title", slug);
+    }
+
+    private long publishPart(com.fasterxml.jackson.databind.node.ObjectNode body) throws Exception {
+        var result = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("id").asLong();
     }
 
     @Test
@@ -723,6 +885,7 @@ class MarketplaceApplicationTests {
         assertThat(paths.path("/api/v1/listings/{listingId}/auction/bids").has("post")).isTrue();
         assertThat(paths.path("/api/v1/listings/{listingId}/auction/cancel").has("post")).isTrue();
         assertThat(paths.path("/api/v1/valuations/console/{listingId}").has("post")).isTrue();
+        assertThat(paths.path("/api/v1/valuations/pc-part/{listingId}").has("post")).isTrue();
         assertThat(paths.path("/api/v1/valuations/handheld").has("post")).isTrue();
         assertThat(paths.path("/api/v1/valuations/laptop").has("post")).isTrue();
         var create = paths.get("/api/v1/listings").get("post");
