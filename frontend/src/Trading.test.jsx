@@ -84,6 +84,27 @@ it('shows insufficient local support and never silently fills an asking price', 
   expect(screen.queryByText(/Date insuficiente/)).toBeNull();
 });
 
+it('distinguishes local offers, flags outliers and prevents stale or cross-currency adoption', async () => {
+  const adopt = vi.fn();
+  const preview = { draft: { currency: 'RON' }, listingType: 'FIXED_PRICE', title: 'Telefon' };
+  const result = { amount: 1500, currency: 'RON', sellerCount: 3, basis: 'ASKING',
+    matchingAttributes: ['Model', 'Marcă'], lowerQuartile: 1450, upperQuartile: 1550 };
+  tradingApi.preview.mockResolvedValue(result);
+  const view = render(<LocalEstimate preview={preview} askingPrice={2100} onUsePrice={adopt} />);
+  fireEvent.click(screen.getByText('Calculează din date locale'));
+  expect(await screen.findByText(/Prețuri cerute/)).toBeVisible();
+  expect(screen.getByText(/40% peste/)).toBeVisible();
+  expect(screen.getByText(/Model, Marcă/)).toBeVisible();
+  expect(adopt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Folosește reperul local'));
+  expect(adopt).toHaveBeenCalledWith('1500');
+  view.rerender(<LocalEstimate preview={{ ...preview, draft: { currency: 'EUR' } }} onUsePrice={adopt} />);
+  expect(screen.queryByText(/Prețuri cerute/)).toBeNull();
+  fireEvent.click(screen.getByText('Calculează din date locale'));
+  expect(await screen.findByText(/Prețuri cerute/)).toBeVisible();
+  expect(screen.queryByText('Folosește reperul local')).toBeNull();
+});
+
 it('saves a private automatic bid ceiling and resynchronizes public state', async () => {
   const reload = vi.fn();
   auctionApi.limit.mockResolvedValue({ maximum: null });

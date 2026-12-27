@@ -1,3 +1,9 @@
+.local-estimate .price-result {
+  display: grid; gap: 8px; border-top: 1px solid var(--market-border); padding-top: 12px;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.price-result > strong { font-size: 1.65rem; letter-spacing: -.035em; }
+.price-result .price-notice { background: #e6a53029; border-left: 3px solid #bf8423; padding: 8px 12px; }
 .trade-form, .price-chart {
   margin: 16px 0;
   padding: 16px;

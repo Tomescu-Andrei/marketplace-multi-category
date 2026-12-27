@@ -206,7 +206,12 @@ export function Conversation() {
   </section>;
 }
 
-export function LocalEstimate({ listing, preview }) {
+export function LocalEstimate({ listing, preview, askingPrice, onUsePrice }) {
+  const key = JSON.stringify(preview ?? [listing.id, listing.updatedAt]);
+  return <PriceComparison key={key} {...{ listing, preview, askingPrice, onUsePrice }} />;
+}
+
+function PriceComparison({ listing, preview, askingPrice, onUsePrice }) {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -218,14 +223,36 @@ export function LocalEstimate({ listing, preview }) {
     catch (failure) { setResult(null); setError(failure.errors?.[0]?.message || describeError(failure)); }
     finally { setBusy(false); }
   }
+  const price = Number(askingPrice ?? listing?.price);
+  const currency = preview?.draft?.currency ?? listing?.currency;
+  const difference = !auction && price > 0 && result?.amount > 0 ? Math.round((price / result.amount - 1) * 100) : null;
+  const asking = result?.basis === 'ASKING';
+  const calibrated = result?.basis === 'CALIBRATED_SALES';
   return <section className="trade-form local-estimate">
-    <strong>{auction ? 'Predicție pentru finalul licitației' : 'Estimare din vânzări locale'}</strong>
-    <p>Modelul k-NN compară specificațiile și titlul cu {auction ? 'licitații câștigate' : 'vânzări declarate de vânzători'} în aceeași monedă.</p>
+    <strong>{auction ? 'Predicție pentru finalul licitației' : 'Estimare pe piața locală'} · {currency}</strong>
+    <p>{auction ? 'Comparăm cu licitații câștigate în aceeași monedă.' :
+      'Folosim vânzări declarate. Când sunt prea puține, căutăm un reper în anunțurile active.'}</p>
     <button type="button" className="market-link" onClick={estimate} disabled={busy}>{busy ? 'Se compară…' : 'Calculează din date locale'}</button>
     {error && <p role="alert">{error}</p>}
-    {result && <p role="status">{result.amount == null
-      ? <>Date insuficiente. Am găsit produse similare de la {result.sellerCount} din minimum 3 vânzători.</>
-      : <><strong>{money(result.amount, result.currency)}</strong> · {result.sellerCount} vânzători diferiți.
-        {result.currentBid != null && ' Estimarea ține cont de oferta curentă.'} Model experimental.</>}</p>}
+    {result && <div role="status" className="price-result">{result.amount == null
+      ? <p>Date insuficiente. Am găsit produse similare de la {result.sellerCount} din minimum 3 vânzători în aceeași sursă.</p>
+      : <>
+        <p>{asking ? 'Prețuri cerute în anunțuri active' : calibrated ? 'Vânzări ajustate pentru configurația ta'
+          : auction ? 'Licitații câștigate' : 'Prețuri de vânzare declarate'} · {result.sellerCount} vânzători diferiți</p>
+        <strong>{money(result.amount, result.currency)}</strong>
+        {calibrated && <p>Am ajustat prețurile în lei după diferențele de valoare dintre componente în catalog, pentru aceeași stare.</p>}
+        {result.lowerQuartile != null && <p>Jumătatea centrală a prețurilor {calibrated && 'ajustate '}
+          se află între {money(result.lowerQuartile, result.currency)} și {money(result.upperQuartile, result.currency)}.</p>}
+        {!!result.matchingAttributes?.length && <p>Coincid la majoritatea produselor — {result.matchingAttributes.join(', ')}</p>}
+        {result.currentBid != null && <p>Oferta curentă stabilește limita minimă a predicției.</p>}
+        {difference != null && <p className={Math.abs(difference) >= 30 ? 'price-notice' : ''}>
+          {difference === 0 ? 'Prețul cerut este apropiat de reper.' : 'Prețul cerut este cu ' + Math.abs(difference) + '% ' +
+            (difference > 0 ? 'peste' : 'sub') + ' reper.'}
+          {Math.abs(difference) >= 30 && ' Verifică starea, accesoriile și specificațiile.'}</p>}
+        <small>{asking ? 'Sumele cerute pot diferi de cele încasate.' : 'Estimare experimentală.'}
+          {result.sellerCount < 5 && ' Eșantion redus.'}</small>
+        {!auction && onUsePrice && currency === result.currency &&
+          <button type="button" className="market-link" onClick={() => onUsePrice(String(result.amount))}>Folosește reperul local</button>}
+      </>}</div>}
   </section>;
 }
