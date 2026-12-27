@@ -66,6 +66,19 @@ state. REST remains the source for full bid history. The UI shows the current of
 close time, winner and bid form; public visitors can read state and history, while
 only signed-in users can bid.
 
+The listing detail countdown uses the browser clock and the server's timestamps.
+It updates every second, first toward the start, then toward the end. At zero,
+the form waits for the server to confirm the new state and retries if needed.
+Only the seller sees **Anulează licitația** while the auction is scheduled.
+The seller must confirm cancellation. If bidding has already opened on the
+server, a conflict triggers a refresh and the auction remains open.
+
+After a socket error or disconnection the page retries after 1, 2, 4, 8, 16
+and then 30 seconds. On reconnection and on returning to a backgrounded tab
+it refreshes both auction state and bid history via REST. An older snapshot
+cannot roll back a higher offer or reopen a finished auction. Leaving the
+listing or reaching a terminal state stops the socket and its retry timer.
+
 The socket is proxied through Nginx in Compose and through Vite in the native dev
 server. No broker or extra infrastructure is required for the single-instance local
 milestone. A shared pub/sub service would be needed if multiple backend instances

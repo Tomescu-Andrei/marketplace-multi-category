@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { activityApi, auctionApi, describeError, listingsApi } from '../auth/api.js';
+import { activityApi, describeError, listingsApi } from '../auth/api.js';
+import AuctionPanel from './AuctionPanel.jsx';
 import { FavoriteButton, useFavoriteIds } from './Favorites.jsx';
 import ListingPhotos from './ListingPhotos.jsx';
 import BookLookup, { bookFields } from './BookLookup.jsx';
@@ -199,118 +200,6 @@ export function ListingDetail() {
       <ListingAttributes listing={item} />
     </article>}</Resource>
   </>;
-}
-
-function AuctionPanel({ listing }) {
-  const { user, refresh } = useAuth();
-  const [auction, setAuction] = useState(null);
-  const [bids, setBids] = useState([]);
-  const [amount, setAmount] = useState('');
-  const [failure, setFailure] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const [details, history] = await Promise.all([auctionApi.get(listing.id), auctionApi.bids(listing.id)]);
-        if (active) { setAuction(details); setBids(history); }
-      } catch (error) {
-        if (active) setFailure(error.status === 404 ? 'Licitația nu este configurată.' : describeError(error));
-      }
-    };
-    load();
-    let socket;
-    if (typeof WebSocket !== 'undefined') {
-      const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(`${scheme}//${window.location.host}/ws/auctions/${encodeURIComponent(listing.id)}`);
-      socket.onmessage = (message) => {
-        try {
-          const event = JSON.parse(message.data);
-          if (event.auction) setAuction(event.auction);
-          if (event.type === 'bid') auctionApi.bids(listing.id).then(setBids).catch(() => {});
-        } catch { /* Keep the last valid view if a push message is malformed. */ }
-      };
-    }
-    return () => { active = false; socket?.close(); };
-  }, [listing.id]);
-
-  const status = auction?.status;
-  const transitionAt = status === 'SCHEDULED' ? auction.startsAt : status === 'OPEN' ? auction.endsAt : null;
-
-  useEffect(() => {
-    const transitionTime = Date.parse(transitionAt);
-    if (!Number.isFinite(transitionTime)) return;
-    const controller = new AbortController();
-    let timer;
-
-    function scheduleCheck() {
-      const remaining = transitionTime - Date.now();
-      // Cap long timers so auctions scheduled weeks ahead still use a safe delay.
-      timer = setTimeout(checkStatus, Math.min(Math.max(1000, remaining), 24 * 60 * 60 * 1000));
-    }
-
-    async function checkStatus() {
-      if (Date.now() >= transitionTime) {
-        try {
-          const details = await auctionApi.get(listing.id, { signal: controller.signal });
-          if (controller.signal.aborted) return;
-          if (details.status !== status) {
-            setAuction(details);
-            return;
-          }
-        } catch { /* Retry once the backend is reachable again. */ }
-      }
-      if (!controller.signal.aborted) scheduleCheck();
-    }
-
-    scheduleCheck();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [listing.id, status, transitionAt]);
-
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setFailure('');
-    try {
-      await auctionApi.bid(listing.id, Number(amount));
-      setAmount('');
-      setBids(await auctionApi.bids(listing.id));
-      setAuction(await auctionApi.get(listing.id));
-    } catch (error) {
-      setFailure(error.status === 401 ? 'Autentifică-te pentru a licita.' : error.status === 409
-        ? 'Oferta nu a fost acceptată. Actualizează licitația și încearcă din nou.' : describeError(error));
-      if (error.status === 401) await refresh({ background: true });
-    } finally { setBusy(false); }
-  }
-
-  if (failure && !auction) return <p className="notice error" role="alert">{failure}</p>;
-  if (!auction) return <p role="status">Se încarcă licitația.</p>;
-  const canBid = auction.status === 'OPEN' && user && user.id !== auction.sellerId;
-  const money = (value) => new Intl.NumberFormat('ro-RO', { style: 'currency', currency: listing.currency }).format(value);
-  return <section className="market-panel auction-panel" aria-label="Licitația">
-    <h2>Licitație: {auction.status === 'SCHEDULED' ? 'programată' : auction.status === 'OPEN' ? 'activă' : auction.status === 'ENDED' ? 'încheiată' : 'anulată'}</h2>
-    <dl className="account-details">
-      <div><dt>Oferta de pornire</dt><dd>{money(auction.startingPrice)}</dd></div>
-      <div><dt>Oferta curentă</dt><dd>{auction.currentPrice == null ? 'Nicio ofertă' : money(auction.currentPrice)}</dd></div>
-      {status === 'SCHEDULED' && <div><dt>Începe la</dt><dd>{new Date(auction.startsAt).toLocaleString('ro-RO')}</dd></div>}
-      <div><dt>Se încheie</dt><dd>{new Date(auction.endsAt).toLocaleString('ro-RO')}</dd></div>
-      {auction.winnerId && <div><dt>Câștigător (ID cont)</dt><dd>{auction.winnerId}</dd></div>}
-    </dl>
-    {canBid && <form className="auction-bid-form" onSubmit={submit}>
-      <Field label={`Oferta ta (${listing.currency})`} type="number" min="0.01" max="999999999999.99" step="0.01"
-        value={amount} onChange={(event) => setAmount(event.target.value)} required />
-      <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Se trimite oferta…' : 'Licitează'}</button>
-    </form>}
-    {auction.status === 'OPEN' && !user && <p><Link className="market-link" to="/login">Autentifică-te</Link> pentru a licita.</p>}
-    {auction.status === 'OPEN' && user?.id === auction.sellerId && <p>Poți urmări ofertele aici. Vânzătorul nu poate licita la propriul anunț.</p>}
-    {failure && <p className="notice error" role="alert">{failure}</p>}
-    <h3>Istoric oferte</h3>
-    {bids.length ? <ol className="auction-bids">{bids.map((bid) => <li key={bid.id}>
-      {money(bid.amount)} — cont {bid.bidderId}, {new Date(bid.createdAt).toLocaleString('ro-RO')}
-    </li>)}</ol> : <p>Nu au fost plasate oferte.</p>}
-    <p className="auction-live-status">Ofertele și starea se actualizează în timp real.</p>
-  </section>;
 }
 
 function ListingAttributes({ listing }) {

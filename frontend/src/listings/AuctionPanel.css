@@ -1,0 +1,19 @@
+.auction-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--market-field);
+  border: 1px solid var(--market-border);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.auction-clock strong {
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(17px, 3vw, 22px);
+}
+.auction-panel .danger-button { margin-bottom: 12px; }
+.auction-panel .delete-confirm .danger-button { margin-bottom: 0; }
