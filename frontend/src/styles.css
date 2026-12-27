@@ -237,6 +237,13 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .delete-confirm { padding: 12px; margin-top: 12px; border-radius: 8px; }
 
 .listing-valuation { margin-block: 1.25rem; }
+.pc-option { display: grid; width: 100%; gap: 4px; padding: 12px 0; text-align: left;
+  background: transparent; color: inherit; border: 0; border-top: 1px solid var(--market-border); cursor: pointer; }
+.pc-option span { font-size: .85rem; overflow-wrap: anywhere; }
+.pc-option:is(:hover, :focus-visible) strong { text-decoration: underline; }
+.pc-preview { padding: 16px; border: 1px solid var(--market-border); border-radius: 12px; }
+.pc-preview p { margin-block: 10px; line-height: 1.5; }
+.pc-preview button { cursor: pointer; font-weight: 700; }
 .listing-valuation summary { cursor: pointer; font-weight: 700; padding-block: .6rem; }
 .listing-valuation label { display: grid; gap: .25rem; }
 .listing-valuation fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: .75rem; margin-block: 1rem; }

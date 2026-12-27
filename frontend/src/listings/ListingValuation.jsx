@@ -13,6 +13,76 @@ const numericFields = {
   laptop: [['ramGb', 'RAM (GB)'], ['storageGb', 'Stocare (GB)'], ['screenInches', 'Diagonală (inch)']],
 };
 
+function priceIn(amount, currency) {
+  return new Intl.NumberFormat('ro-RO', { style: 'currency', currency, currencyDisplay: 'code' }).format(amount);
+}
+
+function PartPrices({ result, price, age }) {
+  const { localLow, localHigh, localMedian, currency, comparableCount, catalogUsd, catalogRon } = result;
+  const comparable = localLow != null && localHigh != null;
+  const position = price < localLow ? 'sub' : price > localHigh ? 'peste' : 'în';
+  return <>
+    {localMedian == null
+      ? <p>Oferte locale comparabile în {currency}: {comparableCount} din minimum 3.</p>
+      : <p>Preț median cerut în {comparableCount} anunțuri cu aceeași configurație și stare: <strong>
+        {priceIn(localMedian, currency)}</strong>.</p>}
+    {age != null && <p>Comparația locală include o diferență de cel mult 6 luni față de vechimea declarată.</p>}
+    {comparable && <p>Interval local orientativ: <strong>{priceIn(localLow, currency)} – {priceIn(localHigh, currency)}</strong>.
+      {price > 0 && ` Prețul cerut este ${position} intervalul local.`}</p>}
+    {result.otherCondition && <p>În starea „{result.otherCondition.condition}”, prețul median pentru aceeași configurație
+      este {priceIn(result.otherCondition.median, currency)} ({result.otherCondition.comparableCount} oferte).</p>}
+    {result.older && <p>La o vechime de {result.older.ageMonths} luni (±5 luni), în aceeași stare, prețul median
+      este {priceIn(result.older.median, currency)} ({result.older.comparableCount} oferte).</p>}
+    {catalogUsd == null
+      ? <p>Modelul AI nu acoperă această configurație.</p>
+      : <p>Reper AI de catalog (PCPartPicker, 2025): <strong>{priceIn(catalogUsd, 'USD')}</strong>
+        {catalogRon != null && <> ≈ <strong>{priceIn(catalogRon, 'RON')}</strong>.
+          Interval istoric estimat: {priceIn(result.catalogLowRon, 'RON')} – {priceIn(result.catalogHighRon, 'RON')}
+          {' '}(curs BCE din {result.exchangeRateDate.split('-').reverse().join('.')})</>}.
+        Estimarea istorică nu ține cont de uzură sau vechime.</p>}
+  </>;
+}
+
+export function PcPartValuation({ listing, draft, askingPrice, onUseMedian }) {
+  const { user } = useAuth();
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function estimate() {
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(draft ? await listingsApi.previewPcPart(draft) : await listingsApi.estimatePcPart(listing.id));
+    } catch (failure) {
+      setError(failure.errors?.[0]?.message || describeError(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const content = <>
+    {!user ? <Link to="/login">Autentifică-te pentru estimare</Link> : <>
+      <button type="button" disabled={busy} onClick={estimate}>
+        {busy ? 'Se calculează…' : draft ? 'Estimează înainte de publicare' : 'Calculează estimarea'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <div role="status">
+        {result && <PartPrices result={result} age={(draft ?? listing).attributes?.age_months}
+          price={draft ? askingPrice : listing.listingType === 'FIXED_PRICE' ? listing.price : null} />}
+      </div>
+      {result?.localMedian != null && onUseMedian && <button type="button"
+        onClick={() => onUseMedian(String(result.localMedian))}>Folosește prețul median</button>}
+    </>}
+  </>;
+  if (draft) return <section className="listing-valuation pc-preview">{content}</section>;
+  return <details className="listing-valuation">
+    <summary>Estimare AI și prețuri locale</summary>
+    {content}
+  </details>;
+}
+
 export function ComparableValuation({ listing, book = false }) {
   const { user } = useAuth();
   const [message, setMessage] = useState('');

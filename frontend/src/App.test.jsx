@@ -11,7 +11,7 @@ vi.mock('./auth/api.js', async (original) => ({
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
   listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
-    create: vi.fn(), update: vi.fn(), remove: vi.fn(), lookupBook: vi.fn() },
+    create: vi.fn(), update: vi.fn(), remove: vi.fn(), estimatePcPart: vi.fn(), lookupBook: vi.fn() },
 }));
 const account = { id: 2, username: 'ana.demo', email: 'seller@example.test', displayName: 'Ana', createdAt: '2026-11-01T10:00:00Z' };
 const mount = (path = '/login') => render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
@@ -149,6 +149,78 @@ describe('listing screens', () => {
     expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
     expect(await screen.findByText('Original packaging')).toBeVisible();
     expect(screen.getByText('Nu')).toBeVisible();
+  });
+
+  const parts = ['graphics-cards', 'monitors', 'ram', 'processors', 'motherboards', 'ssds'];
+  it.each(parts)('separates catalog and local prices for %s', async (slug) => {
+    authApi.me.mockResolvedValue(account);
+    listingsApi.category.mockResolvedValue({ ...electronics, slug, attributes: [
+      { code: 'part_condition', name: 'Stare', dataType: 'TEXT', required: true },
+    ] });
+    listingsApi.estimatePcPart.mockResolvedValueOnce({
+      catalogUsd: 421.15, localMedian: 1150, currency: 'RON', comparableCount: 4,
+    }).mockResolvedValueOnce({ catalogUsd: null, localMedian: null, currency: 'RON', comparableCount: 2 });
+    const user = userEvent.setup();
+    mount('/anunturi/5');
+    await user.click(await screen.findByText('Estimare AI și prețuri locale'));
+    const calculate = screen.getByRole('button', { name: 'Calculează estimarea' });
+    await user.click(calculate);
+    expect(listingsApi.estimatePcPart).toHaveBeenCalledWith(5);
+    expect(await screen.findByText(/421,15 USD/)).toBeVisible();
+    expect(screen.getByText(/1\.150,00 RON/)).toBeVisible();
+    await user.click(calculate);
+    expect(await screen.findByText(/2 din minimum 3/)).toBeVisible();
+    expect(screen.getByText(/nu acoperă această configurație/)).toBeVisible();
+    expect(screen.queryByText(/421,15 USD/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['processors', 'base_clock_ghz', '4.2', 'microarchitecture', 'ZEN 4'],
+    ['motherboards', 'memory_slots', '4', 'chipset', 'B550'],
+    ['ssds', 'capacity_gb', '2000', 'drive_format', 'M.2-2280'],
+  ])('publishes %s with a model name and numeric specifications', async (slug, numeric, value, code, label) => {
+    authApi.me.mockResolvedValue(account);
+    const category = { id: 7, name: slug, slug, suggestions: { [code]: [label] },
+      attributes: ['part_model', numeric, code].map(key => ({
+        code: key, name: key, required: true, dataType: key === numeric ? 'NUMBER' : 'TEXT',
+      })) };
+    listingsApi.categories.mockResolvedValue([category]);
+    listingsApi.category.mockResolvedValue(category);
+    const user = userEvent.setup();
+    mount('/anunturi/nou');
+    await user.selectOptions(await screen.findByLabelText('Categorie'), '7');
+    const model = await screen.findByLabelText('part_model');
+    expect(model).toBeRequired();
+    expect(screen.getByLabelText(code).list.options[0].value).toBe(label);
+    fireEvent.change(model, { target: { value: 'Model X' } });
+    fireEvent.change(screen.getByLabelText(code), { target: { value: label } });
+    fireEvent.change(screen.getByLabelText(numeric), { target: { value } });
+    fireEvent.change(screen.getByLabelText('Titlu'), { target: { value: 'Model X' } });
+    fireEvent.change(screen.getByLabelText('Descriere'), { target: { value: 'În stare bună' } });
+    fireEvent.change(screen.getByLabelText('Preț (RON)'), { target: { value: '800' } });
+    await user.click(screen.getByRole('button', { name: 'Publică anunțul' }));
+    expect(listingsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      attributes: { part_model: 'Model X', [code]: label, [numeric]: Number(value) },
+    }));
+  });
+
+  it('suggests supported GPU configurations and requires the component condition', async () => {
+    authApi.me.mockResolvedValue(account);
+    const gpu = { id: 4, name: 'Plăci video', slug: 'graphics-cards',
+      attributes: [
+        { code: 'gpu_model', name: 'Model GPU', dataType: 'TEXT', required: true },
+        { code: 'part_condition', name: 'Stare', dataType: 'TEXT', required: true },
+      ], suggestions: { gpu_model: ['RX 9060 XT 16 GB'] } };
+    listingsApi.categories.mockResolvedValue([gpu]);
+    listingsApi.category.mockResolvedValue(gpu);
+    const user = userEvent.setup();
+    mount('/anunturi/nou');
+    await user.selectOptions(await screen.findByLabelText('Categorie'), '4');
+    const input = await screen.findByLabelText('Model GPU');
+    expect(input.list.options[0].value).toBe('RX 9060 XT 16 GB');
+    expect(screen.getByLabelText('Stare')).toBeRequired();
+    await user.selectOptions(screen.getByLabelText('Stare'), 'Bună');
+    expect(screen.getByLabelText('Stare')).toHaveValue('Bună');
   });
 
   it('updates a scheduled auction at its start and end without WebSocket events', async () => {

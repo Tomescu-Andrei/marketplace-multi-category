@@ -5,8 +5,9 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { auctionApi, describeError, listingsApi } from '../auth/api.js';
 import ListingPhotos from './ListingPhotos.jsx';
 import BookLookup, { bookFields } from './BookLookup.jsx';
+import PcPartLookup from './PcPartLookup.jsx';
 import ListingGallery from './ListingGallery.jsx';
-import ListingValuation, { ComparableValuation } from './ListingValuation.jsx';
+import ListingValuation, { ComparableValuation, PcPartValuation } from './ListingValuation.jsx';
 
 function useResource(load, id) {
   const [result, setResult] = useState(null);
@@ -310,18 +311,45 @@ function ListingAttributes({ listing }) {
       </div>)}
     </dl>}
     {category.data?.slug === 'electronics' && <ListingValuation key={listing.id} listing={listing} />}
+    {category.data?.attributes.some(({ code }) => code === 'part_condition') &&
+      <PcPartValuation key={listing.id} listing={listing} />}
     {category.data?.slug === 'books' && <ComparableValuation key={listing.id} listing={listing} book />}
     {category.data?.slug === 'game-consoles' && <ComparableValuation key={listing.id} listing={listing} />}
   </>;
 }
 
-function AttributeField({ definition, value }) {
+const partLimits = {
+  age_months: [0, 600, 1],
+  screen_inches: [1, 200, 'any'], width_px: [1, 32768, 1], height_px: [1, 32768, 1],
+  refresh_hz: [1, 2000, 1], modules: [1, 64, 1], module_gb: [1, 2048, 1], speed_mts: [1, 50000, 1],
+  core_count: [1, 512, 1], base_clock_ghz: [0.1, 15, 'any'], tdp_w: [1, 1000, 1],
+  memory_slots: [1, 64, 1], max_memory_gb: [1, 65536, 1], capacity_gb: [1, 262144, 1],
+};
+
+function AttributeField({ definition, value, suggestions, control }) {
   const { name, code, required, dataType } = definition;
-  const options = code === 'book_condition' ? ['Uzată', 'Bună', 'Foarte bună', 'Ca nouă'] : code === 'console_model' ? ['PS5 Disc','PS5 Digital','PS5 Slim Disc','PS5 Slim Digital',
+  const input = control ?? { defaultValue: value ?? '' };
+  if (code === 'part_model') return <Field label={name} name="attributes.part_model" required={required}
+    {...input} maxLength={100} hint="Scrie modelul fără marcă pentru comparația cu anunțurile locale." />;
+  if (suggestions?.length) return <>
+    <Field label={name} name={`attributes.${code}`} list={`suggestions-${code}`} required={required}
+      {...input} maxLength={100}
+      hint={code === 'brand' ? undefined : 'Alege o sugestie pentru estimarea AI sau introdu altă valoare.'} />
+    <datalist id={`suggestions-${code}`}>{suggestions.map(label => <option key={label} value={label} />)}</datalist>
+  </>;
+  if (Object.hasOwn(partLimits, code)) {
+    const [min, max, step] = partLimits[code];
+    return <Field label={name} name={`attributes.${code}`} type="number" min={min} max={max} step={step}
+      required={required} {...input}
+      hint={code === 'age_months' ? 'Opțional. Comparăm ofertele cu o vechime apropiată (±6 luni).'
+        : code === 'capacity_gb' ? 'Pentru un SSD de 1 TB, introdu 1000 GB.' : undefined} />;
+  }
+  const options = code === 'part_condition' ? ['Nouă', 'Ca nouă', 'Bună', 'Uzată', 'Defectă']
+    : code === 'book_condition' ? ['Uzată', 'Bună', 'Foarte bună', 'Ca nouă'] : code === 'console_model' ? ['PS5 Disc','PS5 Digital','PS5 Slim Disc','PS5 Slim Digital',
     'Xbox Series X 1TB','Xbox Series S 512GB','Nintendo Switch Lite Gray','Nintendo Switch OLED White']
     : code === 'console_condition' ? ['Ca nouă','Bună','Uzată','Defectă'] : null;
   if (options) return <div className="field"><label htmlFor={code}>{name}</label>
-    <select id={code} name={`attributes.${code}`} required={required} defaultValue={value ?? ''}>
+    <select id={code} name={`attributes.${code}`} required={required} {...input}>
       <option value="">Alege</option>{[...new Set([...options, ...(value ? [value] : [])])].map(v => <option key={v}>{v}</option>)}
     </select></div>;
   if (code === 'controller_count') return <Field label={name} name={`attributes.${code}`} type="number"
@@ -334,7 +362,7 @@ function AttributeField({ definition, value }) {
       <option value="false">Nu</option>
     </select>
   </div>;
-  return <Field label={name} name={`attributes.${code}`} required={required} defaultValue={value ?? ''}
+  return <Field label={name} name={`attributes.${code}`} required={required} {...input}
     type={dataType === 'NUMBER' ? 'number' : 'text'} step={dataType === 'NUMBER' ? 'any' : undefined}
     maxLength={dataType === 'TEXT' ? 1000 : undefined} />;
 }
@@ -348,6 +376,16 @@ export function EditListing() {
       ? <p className="market-panel" role="status">Termenii și descrierea licitației nu pot fi modificați după publicare.</p>
       : <ListingForm key={id} existing={item} />
     : <p role="alert">Poți edita doar anunțurile tale.</p>}</Resource>;
+}
+
+function partDraft(category, values, currency, listingId) {
+  const attributes = {};
+  for (const { code, required, dataType } of category.attributes) {
+    const raw = String(values[code] ?? '').trim();
+    if (!raw && required) return null;
+    if (raw) attributes[code] = dataType === 'NUMBER' ? Number(raw) : raw;
+  }
+  return { categoryId: category.id, currency, listingId, attributes };
 }
 
 export function ListingForm({ existing }) {
@@ -390,6 +428,9 @@ export function ListingForm({ existing }) {
   const [photosChanged, setPhotosChanged] = useState(false);
   const heading = existing ? 'Editează anunțul' : 'Publică un anunț';
   const currency = existing?.currency ?? 'RON';
+  const [price, setPrice] = useState(String(existing?.price ?? ''));
+  const isPart = category.data?.attributes.some(({ code }) => code === 'part_condition');
+  const draft = isPart && partDraft(category.data, manual, currency, existing?.id);
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
 
   async function submit(event) {
@@ -480,7 +521,8 @@ export function ListingForm({ existing }) {
           <textarea id="listing-description" name="description" rows={5} maxLength={10000} required defaultValue={existing?.description} />
         </div>
         <Field label={`Preț (${currency})`} name="price" type="number" min="0.01" max="999999999999.99" step="0.01"
-          required={listingType === 'FIXED_PRICE'} hidden={listingType === 'AUCTION'} defaultValue={existing?.price ?? ''} />
+          required={listingType === 'FIXED_PRICE'} hidden={listingType === 'AUCTION'} value={price}
+          onChange={event => setPrice(event.target.value)} />
         {listingType === 'AUCTION' && <fieldset className="auction-terms">
           <legend>Condiții licitație</legend>
           <Field label="Începe la" name="startsAt" type="datetime-local" required
@@ -491,8 +533,10 @@ export function ListingForm({ existing }) {
           <Field label={`Preț de rezervă (${currency}, opțional)`} name="reservePrice" type="number" min="0.01" max="999999999999.99" step="0.01" />
           <Field label={`Pas minim (${currency})`} name="minimumIncrement" type="number" min="0.01" max="999999999999.99" step="0.01" required defaultValue="1" />
         </fieldset>}
-        {categoryId && <Resource result={category}>{({ attributes }) => attributes.length > 0 && <fieldset key={categoryId}>
+        {categoryId && <Resource result={category}>{({ attributes, suggestions }) => attributes.length > 0 && <fieldset key={categoryId}>
           <legend>Detalii pentru categoria aleasă</legend>
+          {isPart && <PcPartLookup category={category.data}
+            onSelect={specs => setManual(current => ({ ...current, ...specs }))} />}
           {attributes.map((definition) => {
             const { code, required } = definition;
             if (isBook && code === 'isbn') return null;
@@ -502,9 +546,15 @@ export function ListingForm({ existing }) {
                 {...(max ? { type: 'number', min: 1, step: 1, max } : { maxLength: 1000 })} {...editable(code)} />;
             }
             return <AttributeField key={code} definition={definition}
-              value={original?.[code]} />;
+              control={isPart ? editable(code) : undefined}
+              suggestions={suggestions?.[code]} value={original?.[code]} />;
           })}
         </fieldset>}</Resource>}
+        {isPart && (draft
+          ? <PcPartValuation key={JSON.stringify(draft)} draft={draft}
+              askingPrice={listingType === 'FIXED_PRICE' ? Number(price) : null}
+              onUseMedian={listingType === 'FIXED_PRICE' ? setPrice : undefined} />
+          : <p>Completează specificațiile și starea pentru a estima prețul înainte de publicare.</p>)}
         <ListingPhotos photos={photos} onChange={(next) => { setPhotos(next); setPhotosChanged(true); }} />
         {failure && <div className="notice error" role="alert">
           <div>{failure.message}

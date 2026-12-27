@@ -78,6 +78,57 @@ connection timeout and a three-second read timeout per call. The in-memory
 cache holds up to 500 ISBNs for one hour per match or five minutes per miss.
 Coordinate rate limits across instances before scaling out.
 
+## PC hardware estimates
+
+Publish a listing under **Plăci video**, **Monitoare**, **Memorie RAM**,
+**Procesoare**, **Plăci de bază** or **SSD-uri**.
+The form suggests values supported by the model. For example, use Sapphire,
+RX 9060 XT 16 GB and Bună. On the listing page, sign in and open
+**Estimare AI și prețuri locale**. The example returns a historical catalog
+estimate of 421.15 USD even on an empty marketplace.
+
+You can also get the estimate before saving. Search for a model under **Caută
+modelul în catalog** (try `7800X3D`). Select a result to replace the technical
+specifications, then check the values and enter the condition. Age in months is
+optional. Click **Estimează înainte de publicare**. Change the asking price to
+see how it compares with the local interval. **Folosește prețul median** copies
+the local median to the fixed-price field. Publishing remains a separate action.
+
+The authenticated `GET /api/v1/products/pc-parts/{slug}?q=...` returns up to ten
+catalog variants. `POST /api/v1/valuations/pc-part/preview` expects the current
+CSRF header and JSON containing `categoryId`, `currency` and `attributes`. Include
+`listingId` when editing to exclude the listing. The endpoint neither persists
+the draft nor requires a price, title or description.
+
+For processors, motherboards and SSDs, enter the exact model without the brand.
+Local comparisons use this name. The catalog model uses the brand and technical
+specifications. Try these examples with condition **Bună**.
+
+| Category | Brand and model | Specifications | Catalog estimate |
+|---|---|---|---:|
+| Procesoare | AMD · Ryzen 7 7800X3D | Zen 4, 8 cores, 4.2 GHz base, 120 W | 290.51 USD |
+| Plăci de bază | Asus · PRIME B550M-A WIFI II | AM4, B550, Micro ATX, 4 slots, 128 GB max | 178.00 USD |
+| SSD-uri | Crucial · P3 Plus | 2000 GB, M.2-2280, M.2 PCIe 4.0 X4 | 190.38 USD |
+
+`POST /api/v1/valuations/pc-part/{listingId}` uses the session and CSRF header
+with no request body. It returns two independent results.
+
+- `catalogUsd` is a historical [PCPartPicker dataset](https://github.com/docyx/pc-part-dataset)
+  prediction in USD. It ignores wear and the seller's asking price. Unsupported
+  configurations return null. The RON equivalent uses the [ECB reference rates
+  for 23 July 2025](https://eur-lex.europa.eu/eli/C/2025/3656/oj/eng/pdf).
+  The historical RON interval reflects the model's validation errors.
+- `localMedian` is the median asking price in the listing's `currency` from the
+  five most recent other active fixed-price listings with matching category,
+  brand, specifications, condition and currency. It is null below three matches.
+  `comparableCount` counts the matches used, capped at five. An optional
+  `age_months` restricts the sample to known ages within six months. The interval
+  between `localLow` and `localHigh` is the middle half of observed asking prices.
+  Additional medians compare condition and age when enough matching offers exist.
+
+See the [training and evaluation notes](docs/pc-parts.md) for reproduction,
+coverage and the limits of these estimates.
+
 ## Console estimates
 
 Game console listings support fixed prices and auctions. Select **Console de jocuri**
