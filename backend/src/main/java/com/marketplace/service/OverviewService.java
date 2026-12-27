@@ -9,11 +9,13 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OverviewService {
+    static final ZoneId MARKET_ZONE = ZoneId.of("Europe/Bucharest");
     private final OverviewRepository overview;
     private final ListingRepository listings;
 

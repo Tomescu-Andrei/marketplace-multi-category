@@ -112,6 +112,18 @@ Auction extensions, final prices and sale timestamps are transactionally
 updated alongside the corresponding state changes. See [local forecasts](trading.md)
 for the model snapshots and metrics view.
 
+## V17 seller analytics
+
+`listing_daily_views` stores a counter for each listing and Bucharest calendar
+date, without viewer identifiers. Counting starts when V17 is deployed. The
+authenticated history write increments the counter only for an active listing
+owned by another user. With the user row locked, the previous history timestamp
+suppresses repeat visits on the same day. Clearing history or falling outside
+the 100-item limit allows a subsequent visit to count again. These are views,
+not guaranteed unique visitors. Clearing history leaves aggregate counts intact.
+Deleting a listing removes its counters. Public GET requests have no side effects
+on these counts. Sale statistics include existing recorded outcomes from V16.
+
 ## Deferred behavior
 
 Auction payments, fulfillment and cloud deployment remain future work. Authentication

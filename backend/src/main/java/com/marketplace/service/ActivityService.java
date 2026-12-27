@@ -36,7 +36,7 @@ public class ActivityService {
     public void remember(long listingId) {
         long userId = currentUser.requireUser().id();
         if (!listings.lockForActivity(listingId)) throw new ResourceNotFoundException("Listing not found");
-        listings.remember(userId, listingId, 100);
+        listings.remember(userId, listingId, 100, OverviewService.MARKET_ZONE);
     }
 
     @Transactional

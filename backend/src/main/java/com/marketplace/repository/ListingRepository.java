@@ -27,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.LISTING_DAILY_VIEWS;
 import static com.marketplace.jooq.Tables.LOCAL_FORECASTS;
 import static com.marketplace.jooq.Tables.FAVORITES;
 import static com.marketplace.jooq.Tables.VIEW_HISTORY;
@@ -174,10 +175,24 @@ public class ListingRepository {
         return withDetails(rows);
     }
 
-    public void remember(long userId, long listingId, int capacity) {
+    public void remember(long userId, long listingId, int capacity, java.time.ZoneId zone) {
         // Serialize simultaneous visits in different tabs for the same account.
         dsl.select(USERS.ID).from(USERS).where(USERS.ID.eq(userId)).forUpdate().fetchSingle();
+        var now = OffsetDateTime.now(zone);
+        var day = now.toLocalDate();
+        var previous = dsl.select(VIEW_HISTORY.VIEWED_AT).from(VIEW_HISTORY)
+                .where(VIEW_HISTORY.USER_ID.eq(userId), VIEW_HISTORY.LISTING_ID.eq(listingId))
+                .fetchOne(VIEW_HISTORY.VIEWED_AT);
+        if (previous == null || previous.isBefore(day.atStartOfDay(zone).toOffsetDateTime())) {
+            dsl.insertInto(LISTING_DAILY_VIEWS, LISTING_DAILY_VIEWS.LISTING_ID,
+                            LISTING_DAILY_VIEWS.VIEW_DATE, LISTING_DAILY_VIEWS.VIEWS)
+                    .select(dsl.select(LISTINGS.ID, DSL.val(day), DSL.val(1)).from(LISTINGS)
+                            .where(LISTINGS.ID.eq(listingId), LISTINGS.STATUS.eq("ACTIVE"), LISTINGS.SELLER_ID.ne(userId)))
+                    .onConflict(LISTING_DAILY_VIEWS.LISTING_ID, LISTING_DAILY_VIEWS.VIEW_DATE).doUpdate()
+                    .set(LISTING_DAILY_VIEWS.VIEWS, LISTING_DAILY_VIEWS.VIEWS.plus(1)).execute();
+        }
         dsl.insertInto(VIEW_HISTORY).set(VIEW_HISTORY.USER_ID, userId).set(VIEW_HISTORY.LISTING_ID, listingId)
+                .set(VIEW_HISTORY.VIEWED_AT, now)
                 .onConflict(VIEW_HISTORY.USER_ID, VIEW_HISTORY.LISTING_ID).doUpdate()
                 .set(VIEW_HISTORY.VIEWED_AT, DSL.excluded(VIEW_HISTORY.VIEWED_AT)).execute();
         var older = dsl.select(VIEW_HISTORY.LISTING_ID).from(VIEW_HISTORY).where(VIEW_HISTORY.USER_ID.eq(userId))

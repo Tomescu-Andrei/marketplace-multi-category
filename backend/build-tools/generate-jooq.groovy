@@ -38,7 +38,7 @@ try {
                     .withDatabase(new Database()
                             .withName('org.jooq.meta.postgres.PostgresDatabase')
                             .withInputSchema('public')
-                            .withIncludes('categories|category_attributes|users|listings|listing_images|auctions|bids|favorites|notifications|view_history|conversations|messages|bid_limits|local_forecasts|local_forecast_metrics'))
+                            .withIncludes('categories|category_attributes|users|listings|listing_images|auctions|bids|favorites|notifications|view_history|conversations|messages|bid_limits|local_forecasts|local_forecast_metrics|listing_daily_views'))
                     .withTarget(new Target()
                             .withPackageName('com.marketplace.jooq')
                             .withDirectory(new File(project.build.directory, 'generated-sources/jooq').absolutePath))))
