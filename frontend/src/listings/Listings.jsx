@@ -4,7 +4,7 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { activityApi, describeError, listingsApi } from '../auth/api.js';
 import AuctionPanel from './AuctionPanel.jsx';
-import { Contact, Sell } from '../Trading.jsx';
+import { Contact, Sell, LocalEstimate } from '../Trading.jsx';
 import SpecificationFilters, { validateRanges } from './SpecificationFilters.jsx';
 import { FavoriteButton, useFavoriteIds } from './Favorites.jsx';
 import ListingPhotos from './ListingPhotos.jsx';
@@ -265,6 +265,7 @@ export function ListingDetail() {
       <p className="listing-description">{item.description}</p>
       {item.listingType === 'AUCTION' && <AuctionPanel key={item.id} listing={item} />}
       <ListingAttributes listing={item} />
+      {user && item.status === 'ACTIVE' && item.listingType === 'FIXED_PRICE' && <LocalEstimate listing={item} />}
     </article>}</Resource>
     {viewedId && <Recommendations key={viewedId} id={viewedId} />}
   </>;
@@ -431,7 +432,8 @@ export function ListingForm({ existing }) {
   const currency = existing?.currency ?? 'RON';
   const [price, setPrice] = useState(String(existing?.price ?? ''));
   const isPart = category.data?.attributes.some(({ code }) => code === 'part_condition');
-  const draft = (isPart || isBook || isConsole) && valuationDraft(category.data, manual, currency, existing?.id);
+  const draft = (isPart || isBook || isConsole || isElectronics) && valuationDraft(category.data, manual, currency, existing?.id);
+  const title = (manual.title ?? metadata.title ?? '').trim();
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
 
   async function submit(event) {
@@ -562,6 +564,8 @@ export function ListingForm({ existing }) {
               onUsePrice={listingType === 'FIXED_PRICE' ? setPrice : undefined} />
           : <p>{isBook ? 'Completează ISBN-ul și starea cărții pentru a estima prețul.'
             : 'Completează detaliile consolei pentru a estima prețul.'}</p>)}
+        {draft && title && <LocalEstimate key={JSON.stringify([draft, listingType, title])}
+          preview={{ draft, listingType, title }} />}
         <ListingPhotos photos={photos} onChange={(next) => { setPhotos(next); setPhotosChanged(true); }} />
         {failure && <div className="notice error" role="alert">
           <div>{failure.message}

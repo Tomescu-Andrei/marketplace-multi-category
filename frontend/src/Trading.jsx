@@ -69,6 +69,18 @@ export function SellerProfile() {
   </Feed>;
 }
 
+export function Suggestions() {
+  return <section className="recommendations">
+    <h1>Pentru tine</h1>
+    <p>Am selectat anunțuri noi pentru tine pe baza favoritelor și a istoricului tău.</p>
+    <Feed load={tradingApi.suggestions}>{items => items.length
+      ? <ul className="listing-grid">{items.map(({ listing, basedOn, favorite }) =>
+        <Card key={listing.id} item={listing}><p>{favorite ? 'Similar cu favoritul' : 'Ai vizualizat'} „{basedOn}”</p></Card>)}</ul>
+      : <p className="market-panel">Încă nu avem potriviri. <Link className="market-link" to="/anunturi">Explorează anunțuri</Link> sau adaugă produse la favorite.</p>}
+    </Feed>
+  </section>;
+}
+
 export function Sell({ listing, onDone }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -191,5 +203,29 @@ export function Conversation() {
         <Composer send={body => tradingApi.reply(key, body)} onSent={latest} />
       </>}
     </Feed>
+  </section>;
+}
+
+export function LocalEstimate({ listing, preview }) {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const auction = (listing ?? preview).listingType === 'AUCTION';
+  async function estimate() {
+    setBusy(true);
+    setError('');
+    try { setResult(preview ? await tradingApi.preview(preview) : await tradingApi.local(listing.id)); }
+    catch (failure) { setResult(null); setError(failure.errors?.[0]?.message || describeError(failure)); }
+    finally { setBusy(false); }
+  }
+  return <section className="trade-form local-estimate">
+    <strong>{auction ? 'Predicție pentru finalul licitației' : 'Estimare din vânzări locale'}</strong>
+    <p>Modelul k-NN compară specificațiile și titlul cu {auction ? 'licitații câștigate' : 'vânzări declarate de vânzători'} în aceeași monedă.</p>
+    <button type="button" className="market-link" onClick={estimate} disabled={busy}>{busy ? 'Se compară…' : 'Calculează din date locale'}</button>
+    {error && <p role="alert">{error}</p>}
+    {result && <p role="status">{result.amount == null
+      ? <>Date insuficiente. Am găsit produse similare de la {result.sellerCount} din minimum 3 vânzători.</>
+      : <><strong>{money(result.amount, result.currency)}</strong> · {result.sellerCount} vânzători diferiți.
+        {result.currentBid != null && ' Estimarea ține cont de oferta curentă.'} Model experimental.</>}</p>}
   </section>;
 }

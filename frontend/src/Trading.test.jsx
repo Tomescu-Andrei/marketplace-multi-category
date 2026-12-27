@@ -2,12 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { tradingApi } from './auth/api.js';
-import { Sell, Contact, Conversation, Inbox, SellerProfile } from './Trading.jsx';
+import { Sell, Contact, Conversation, Inbox, Suggestions, SellerProfile, LocalEstimate } from './Trading.jsx';
 
 vi.mock('./auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 2 } }) }));
 vi.mock('./auth/api.js', async original => ({
   ...await original(),
-  tradingApi: { sell: vi.fn(), contact: vi.fn(), reply: vi.fn(), thread: vi.fn(), read: vi.fn(), inbox: vi.fn() },
+  tradingApi: { sell: vi.fn(), contact: vi.fn(), reply: vi.fn(), thread: vi.fn(), read: vi.fn(), inbox: vi.fn(),
+    suggestions: vi.fn(), seller: vi.fn(), preview: vi.fn(), local: vi.fn() },
 }));
 
 const listing = { id: 3, title: 'Monitor IPS', currency: 'RON', price: 450, listingType: 'FIXED_PRICE' };
@@ -15,7 +16,7 @@ const conversation = { id: 8, listingId: 3, title: 'Monitor IPS', otherName: 'an
   updatedAt: '2026-10-12T10:00:00Z' };
 beforeEach(() => vi.resetAllMocks());
 
-it('shows public offers', async () => {
+it('shows public offers and explains recommendations from favorites', async () => {
   tradingApi.seller.mockResolvedValue({ seller: { displayName: 'Ana', username: 'ana', createdAt: conversation.updatedAt, soldCount: 2 },
     listings: [listing] });
   const view = render(<MemoryRouter initialEntries={['/vanzatori/2']}><Routes>
@@ -23,6 +24,9 @@ it('shows public offers', async () => {
   expect(await screen.findByText(/2 produse vândute/)).toBeVisible();
   expect(screen.getByRole('link', { name: listing.title })).toHaveAttribute('href', '/anunturi/3');
   view.unmount();
+  tradingApi.suggestions.mockResolvedValue([{ listing, basedOn: 'Ecran', favorite: true }]);
+  render(<MemoryRouter><Suggestions /></MemoryRouter>);
+  expect(await screen.findByText(/favoritul „Ecran”/)).toBeVisible();
 });
 
 it('asks for confirmation before submitting the realized price', async () => {
@@ -65,4 +69,15 @@ it('links unread messages to their conversation', async () => {
   tradingApi.inbox.mockResolvedValue([conversation]);
   render(<MemoryRouter><Inbox /></MemoryRouter>);
   expect(await screen.findByRole('link', { name: /1 necitit/ })).toHaveAttribute('href', '/mesaje/8');
+});
+
+it('shows insufficient local support and never silently fills an asking price', async () => {
+  tradingApi.preview.mockResolvedValueOnce({ amount: null, sellerCount: 2 })
+    .mockResolvedValueOnce({ amount: 389, currency: 'RON', sellerCount: 4 });
+  render(<LocalEstimate preview={{ title: listing.title, listingType: 'FIXED_PRICE' }} />);
+  fireEvent.click(screen.getByText('Calculează din date locale'));
+  expect(await screen.findByText(/2 din minimum 3/)).toBeVisible();
+  fireEvent.click(screen.getByText('Calculează din date locale'));
+  expect(await screen.findByText(/389/)).toBeVisible();
+  expect(screen.queryByText(/Date insuficiente/)).toBeNull();
 });

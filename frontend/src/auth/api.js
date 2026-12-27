@@ -111,6 +111,9 @@ export const tradingApi = {
   thread: (key, options) => request('/conversations/' + key, options),
   reply: (id, body) => mutate('/conversations/' + id, { body }),
   read: (id, through) => mutate('/conversations/' + id + '/read?through=' + through, undefined, 'PUT'),
+  suggestions: (_, options) => request('/recommendations', options),
+  local: (id) => mutate('/valuations/local/' + id),
+  preview: (data) => mutate('/valuations/local/preview', data),
 };
 
 export const auctionApi = {

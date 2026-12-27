@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { auctionApi, describeError } from '../auth/api.js';
-import { Contact } from '../Trading.jsx';
+import { Contact, LocalEstimate } from '../Trading.jsx';
 import './AuctionPanel.css';
 
 const labels = { SCHEDULED: 'programată', OPEN: 'activă', ENDED: 'încheiată', CANCELLED: 'anulată' };
@@ -216,6 +216,7 @@ export default function AuctionPanel({ listing }) {
     {auction.status === 'OPEN' && !user && <p><Link className="market-link" to="/login">Autentifică-te</Link> pentru a licita.</p>}
     {auction.status === 'OPEN' && user?.id === auction.sellerId && <p>Poți urmări ofertele aici. Vânzătorul nu poate licita la propriul anunț.</p>}
     {failure && <p className="notice error" role="alert">{failure}</p>}
+    {user && !finished(auction) && <LocalEstimate key={auction.currentPrice} listing={{ ...listing, listingType: 'AUCTION' }} />}
     <h3>Istoric oferte</h3>
     {bids && (bids.length ? <ol className="auction-bids">{bids.map((bid) => <li key={bid.id}>
       {money(bid.amount)} — cont {bid.bidderId}, {new Date(bid.createdAt).toLocaleString('ro-RO')}

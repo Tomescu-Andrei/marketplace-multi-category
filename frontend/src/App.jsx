@@ -3,8 +3,8 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
 import { History } from 'lucide-react';
-import { MessagesSquare } from 'lucide-react';
-import { Inbox, Conversation, SellerProfile } from './Trading.jsx';
+import { MessagesSquare, Sparkles } from 'lucide-react';
+import { Inbox, Conversation, SellerProfile, Suggestions } from './Trading.jsx';
 import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
@@ -34,6 +34,7 @@ function Layout({ children, marketplace, unread }) {
       {user && <>
         <Link to="/favorite"><Heart size={17} aria-hidden="true" /> Favorite</Link>
         <Link to="/istoric"><History size={17} aria-hidden="true" /> Istoric</Link>
+        <Link to="/pentru-tine"><Sparkles size={17} aria-hidden="true" /> Pentru tine</Link>
         <Link to="/mesaje"><MessagesSquare size={17} aria-hidden="true" /> Mesaje</Link>
         <Link to="/licitatii"><Gavel size={17} aria-hidden="true" /> Licitațiile mele</Link>
         <NotificationLink count={unread.data} />
@@ -142,6 +143,7 @@ function Account({ unread }) {
       <Link className="primary-button secondary-button" to="/istoric"><History size={20} aria-hidden="true" /> Istoric vizualizări</Link>
       <Link className="primary-button secondary-button" to={`/vanzatori/${user.id}`}>Profilul public</Link>
       <Link className="primary-button secondary-button" to="/mesaje">Mesaje</Link>
+      <Link className="primary-button secondary-button" to="/pentru-tine">Pentru tine</Link>
       <Link className="primary-button secondary-button" to="/licitatii"><Gavel size={20} aria-hidden="true" /> Licitațiile mele</Link>
       <NotificationLink className="primary-button secondary-button" count={unread.data} />
     </nav>
@@ -159,7 +161,7 @@ export default function App() {
   const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const unread = useUnreadCount();
-  const personal = ['/favorite', '/licitatii', '/notificari', '/istoric', '/mesaje'].includes(path)
+  const personal = ['/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
     || path.startsWith('/mesaje/');
   const marketplace = personal || path.startsWith('/vanzatori/') || path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
   const requiresSession = personal || !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
@@ -172,6 +174,7 @@ export default function App() {
         <Route path="/vanzatori/:id" element={<SellerProfile key={path} />} />
         <Route path="/mesaje" element={user ? <Inbox key={user.id} /> : <Navigate to="/login" replace />} />
         <Route path="/mesaje/:id" element={user ? <Conversation key={user.id + path} /> : <Navigate to="/login" replace />} />
+        <Route path="/pentru-tine" element={user ? <Suggestions key={user.id} /> : <Navigate to="/login" replace />} />
         <Route path="/anunturi/ale-mele" element={user ? <ListingCatalog key="mine" mine /> : <Navigate to="/login" replace />} />
         <Route path="/anunturi/:id/editeaza" element={user ? <EditListing /> : <Navigate to="/login" replace />} />
         <Route path="/anunturi/:id" element={<ListingDetail />} />
