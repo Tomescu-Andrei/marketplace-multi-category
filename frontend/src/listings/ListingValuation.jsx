@@ -25,6 +25,58 @@ function priceIn(amount, currency) {
   return new Intl.NumberFormat('ro-RO', { style: 'currency', currency, currencyDisplay: 'code' }).format(amount);
 }
 
+function deviceResult(phone, estimate) {
+  const value = phone ? estimate.normalizedUsedPrice : estimate.estimatedListedPrice;
+  return phone ? `Scor estimat pe scala normalizată a setului de date: ${value.toLocaleString('ro-RO')}. Scorul nu reprezintă un preț în lei.`
+    : `Preț estimat pe scala ofertelor PCComponentes: ${value.toLocaleString('ro-RO')}. Moneda sursei este neconfirmată.`;
+}
+
+// Keep the training-scale prediction separate from the local RON price recommendation.
+export function DeviceReference({ slug, attributes = {}, draft }) {
+  const { user } = useAuth();
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const phone = slug === 'smartphones' || slug === 'tablets';
+  if (!user || (!phone && slug !== 'laptops')) return null;
+  const a = attributes;
+  const memory = { ramGb: a.ram_gb, storageGb: a.storage_gb };
+  const payload = phone ? {
+    ...memory, deviceBrand: a.brand?.toLowerCase() === 'samsung' ? 'Samsung' : a.brand,
+    os: a.os, supports4g: a.supports_4g, supports5g: a.supports_5g, batteryMah: a.battery_mah,
+    screenSizeCm: a.screen_size_cm, rearCameraMp: a.rear_camera_mp, frontCameraMp: a.front_camera_mp,
+    weightGrams: a.weight_grams, releaseYear: a.year, daysUsed: a.days_used,
+  } : {
+    ...memory, brand: a.brand, model: a.model, cpu: a.cpu, gpu: a.gpu, storageType: a.storage_type,
+    screenInches: a.screen_inches, touchscreen: a.touchscreen,
+  };
+  const ready = phone ? a.os && a.supports_4g != null && a.supports_5g != null
+    : a.cpu && a.ram_gb && a.storage_gb && a.screen_inches && a.touchscreen != null;
+
+  async function estimate() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await (phone ? listingsApi.estimateHandheld(payload) : listingsApi.estimateLaptop(payload));
+      setMessage(deviceResult(phone, result));
+    } catch (error) {
+      setMessage(error.errors?.[0]?.message || describeError(error));
+    } finally { setBusy(false); }
+  }
+
+  if (!ready && !draft) return null;
+  return <details className="listing-valuation">
+    <summary>{phone ? 'Scor AI pentru dispozitiv' : 'Reper AI pentru laptopuri recondiționate'}</summary>
+    {!ready ? <p>{phone ? 'Completează sistemul de operare și suportul 4G și 5G pentru a calcula scorul.'
+      : 'Completează procesorul, memoria RAM, stocarea, diagonala și opțiunea de ecran tactil pentru acest reper.'}</p>
+      : <>
+        <p>Acest model folosește specificațiile din anunț și oferă un reper pe scala datelor de cercetare.
+          {phone && ' Pentru valorile numerice lipsă se folosesc medianele de antrenare.'}</p>
+        <button type="button" disabled={busy} onClick={estimate}>{busy ? 'Se calculează…' : 'Calculează reperul AI'}</button>
+        <p role="status">{message}</p>
+      </>}
+  </details>;
+}
+
 function PartPrices({ result, price, age }) {
   const { localLow, localHigh, localMedian, currency, comparableCount, catalogUsd, catalogRon } = result;
   const comparable = localLow != null && localHigh != null;
@@ -43,13 +95,15 @@ function PartPrices({ result, price, age }) {
       este {priceIn(result.older.median, currency)} ({result.older.comparableCount} oferte).</p>}
     {catalogUsd == null
       ? <p>Modelul AI nu acoperă această configurație.</p>
-      : <p>Reper AI de catalog (PCPartPicker, 2025): <strong>{priceIn(catalogUsd, 'USD')}</strong>
-        {catalogRon != null && <> ≈ <strong>{priceIn(catalogRon, 'RON')}</strong>.
-          Interval istoric estimat: {priceIn(result.catalogLowRon, 'RON')} – {priceIn(result.catalogHighRon, 'RON')}
-          {' '}(curs BCE din {result.exchangeRateDate.split('-').reverse().join('.')})</>}.
+      : <p>Reper AI de catalog (PCPartPicker, 2025): {catalogRon == null
+        ? <strong>{priceIn(catalogUsd, 'USD')}</strong>
+        : <><strong>{priceIn(catalogRon, 'RON')}</strong> ({priceIn(catalogUsd, 'USD')}, curs BCE din {result.exchangeRateDate.split('-').reverse().join('.')}).
+          Interval istoric estimat: {priceIn(result.catalogLowRon, 'RON')} – {priceIn(result.catalogHighRon, 'RON')}</>}.
         Estimarea istorică nu ține cont de uzură sau vechime.</p>}
     {catalogUsd != null && result.factors?.length > 0 && <details className="price-factors">
       <summary>Cum s-a calculat reperul AI?</summary>
+      {result.modelVersion === 'ram-xgb-v1' && <p>XGBoost compară memoria cu un kit Corsair DDR5 de 2 × 16 GB la 6000 MT/s.
+        Contribuțiile Shapley iau în calcul toate combinațiile celor cinci specificații.</p>}
       <p>Modelul pornește de la {priceIn(result.baseUsd, 'USD')} și înmulțește această valoare
         cu factorii de mai jos. Valorile afișate sunt rotunjite.</p>
       <ul>{result.factors.map(({ code, label, value, multiplier }) =>
@@ -94,7 +148,9 @@ export function PcPartValuation({ listing, draft, askingPrice, onUseMedian }) {
         onClick={() => onUseMedian(String(result.localMedian))}>Folosește prețul median</button>}
     </>}
   </>;
-  if (draft) return <section className="listing-valuation pc-preview">{content}</section>;
+  if (draft) return <section className="listing-valuation pc-preview">
+    <h3>Catalog PC și anunțuri cu aceeași configurație</h3>{content}
+  </section>;
   return <details className="listing-valuation">
     <summary>Estimare AI și prețuri locale</summary>
     {content}
@@ -142,7 +198,9 @@ export function ComparableValuation({ listing, book = false, draft, onUsePrice }
       Folosește prețul estimat
     </button>}
   </>;
-  if (draft) return <section className="listing-valuation pc-preview">{content}</section>;
+  if (draft) return <section className="listing-valuation pc-preview">
+    <h3>{book ? 'Anunțuri pentru aceeași ediție' : 'Anunțuri și repere pentru aceeași consolă'}</h3>{content}
+  </section>;
   return <details className="listing-valuation"><summary>Estimare de preț</summary>{content}</details>;
 }
 
@@ -173,9 +231,7 @@ function ValuationForm({ kind, listing, draft }) {
     try {
       const estimate = phone ? await listingsApi.estimateHandheld(data) : await listingsApi.estimateLaptop(data);
       if (request !== revision.current) return;
-      const value = phone ? estimate.normalizedUsedPrice : estimate.estimatedListedPrice;
-      setMessage(phone ? `Scor estimat pe scala normalizată a setului de date: ${value.toLocaleString('ro-RO')}. Scorul nu reprezintă un preț în lei.`
-        : `Preț estimat pe scala ofertelor PCComponentes: ${value.toLocaleString('ro-RO')}. Moneda sursei este neconfirmată.`);
+      setMessage(deviceResult(phone, estimate));
     } catch (error) {
       if (request === revision.current) setMessage(describeError(error));
     } finally { if (request === revision.current) setBusy(false); }

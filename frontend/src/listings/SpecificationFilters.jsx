@@ -1,7 +1,8 @@
 import Field from '../components/Field.jsx';
 
-const options = {
-  part_condition: ['Nouă', 'Ca nouă', 'Bună', 'Uzată', 'Defectă'],
+const conditions = ['Nouă', 'Ca nouă', 'Bună', 'Uzată', 'Defectă'];
+export const conditionOptions = {
+  part_condition: conditions, item_condition: conditions,
   console_condition: ['Ca nouă', 'Bună', 'Uzată', 'Defectă'],
   book_condition: ['Uzată', 'Bună', 'Foarte bună', 'Ca nouă'],
 };
@@ -20,6 +21,7 @@ export function validateRanges(values, category) {
 }
 
 export default function SpecificationFilters({ category }) {
+  if (!category.attributes.length) return null;
   return <fieldset className="spec-filters">
     <legend>Specificații pentru {category.name}</legend>
     <div>{category.attributes.map(({ name, code, dataType }) => {
@@ -29,7 +31,7 @@ export default function SpecificationFilters({ category }) {
         <input aria-label={label + ' minim'} name={'minSpec.' + code} type="number" step="any" placeholder="Minim" />
         <input aria-label={label + ' maxim'} name={'maxSpec.' + code} type="number" step="any" placeholder="Maxim" />
       </fieldset>;
-      const choices = dataType === 'BOOLEAN' ? ['true', 'false'] : options[code];
+      const choices = dataType === 'BOOLEAN' ? ['true', 'false'] : conditionOptions[code];
       if (choices) return <div key={code} className="field">
         <label htmlFor={'spec-' + code}>{label}</label>
         <select id={'spec-' + code} name={'spec.' + code}>

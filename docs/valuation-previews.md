@@ -7,6 +7,15 @@ the previous estimate. For local estimates, **Folosește prețul estimat** copie
 the amount into the fixed-price field only when the currency matches. It never
 changes auction terms.
 
+## Local comparison for every product category
+
+Select a product category, enter the title and fill the required attributes.
+**Calculează din date locale** compares the draft with other sellers' items
+in the same currency. **Folosește reperul local** copies the amount only
+when explicitly requested for a fixed-price listing. Editing a specification
+invalidates the result. See the [selection rules](trading.md#local-estimates)
+for direct, adjusted and asking-price estimates and their data requirements.
+
 ## Books and game consoles
 
 The authenticated POST endpoints below accept a JSON body and the current
@@ -60,9 +69,23 @@ price. Both books and consoles can return `INSUFFICIENT_DATA` with a null amount
 The `LOCAL_ASKING_PRICES` result describes advertised prices. Actual sale prices
 may differ.
 
-## Electronics
+## Smartphones, tablets and laptops
 
-Under **Estimare AI înainte de publicare**, select a phone/tablet or refurbished
+Select **Smartphone-uri**, **Tablete** or **Laptopuri**. The technical fields
+belong to the listing and can be filtered in the catalog. For a local estimate,
+complete the title, brand, model and condition. Price comparison uses the
+listing currency. RAM and storage help distinguish otherwise similar variants.
+
+The separate expandable research reference uses these same fields before
+publication and on saved listings. Handhelds need the operating system and
+explicit 4G and 5G choices. Laptop references also need CPU, RAM, storage,
+screen size and touchscreen status. These optional inputs improve the product
+description even if the seller never requests a model reference. The research
+outputs below cannot be copied to the asking price.
+
+## Legacy electronics
+
+For **Alte electronice**, under **Estimare AI înainte de publicare**, select a phone/tablet or refurbished
 laptop. Brand and, for handhelds, year are synchronized with the listing form.
 Other model inputs are transient. Completing the estimate is optional and its
 validation runs independently of publishing.

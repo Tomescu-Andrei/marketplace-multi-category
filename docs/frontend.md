@@ -41,6 +41,22 @@ Email/name/password checks complement authoritative backend validation, includin
 the BCrypt UTF-8 byte limit. Server errors are presented in Romanian without raw
 SQL, stack traces or internal messages.
 
+## Product categories
+
+The homepage shows each top-level category once, with its aggregate active count.
+**Toate subcategoriile** opens a directory of individual product types, each
+with its own direct catalog link. The catalog restores the two selectors from a
+single `categoryId` and the category API's `parentId`. Searching a group includes
+its children and offers filters shared by that group. Selecting a subcategory
+replaces those fields with the product-specific filters. Changing category clears
+the previous specification inputs.
+
+Publishing requires a subcategory. The listing and preview share the typed
+attributes, including false booleans and numeric zero. After filling in a title
+and required specifications, use **Calculează din date locale** to compare the
+draft. Only fixed-price drafts can copy the local estimate into the price field.
+See [device and category-specific estimates](valuation-previews.md).
+
 ## Sessions and CSRF
 
 The API client requests `/api/v1/auth/me` at startup. A 401 means an anonymous user;

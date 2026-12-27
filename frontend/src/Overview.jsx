@@ -2,17 +2,49 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, BookOpen, Boxes, ChevronLeft, ChevronRight, Clock3, Cpu, Eye, Gamepad2, Gavel,
   HardDrive, Heart, Laptop, MemoryStick, MessagesSquare, Microchip, Monitor, PackageOpen, Plus, RefreshCw, Search,
-  ShoppingBag, Sparkles, Tag, TriangleAlert, Video } from 'lucide-react';
+  ShoppingBag, Sparkles, Tag, TriangleAlert, Video, Camera, Smartphone, Piano, Tv, WashingMachine,
+  Bike, Shirt, Keyboard, ChevronDown, Tablet, Watch } from 'lucide-react';
 import { overviewApi, tradingApi } from './auth/api.js';
 import { useAuth } from './auth/AuthContext.jsx';
 import { FavoriteButton, useFavoriteIds } from './listings/Favorites.jsx';
 import './Overview.css';
 
-const categories = {
-  electronics: [Laptop, 'Electronice'], books: [BookOpen, 'Cărți'], 'game-consoles': [Gamepad2, 'Console'],
-  'graphics-cards': [Video, 'Plăci video'], monitors: [Monitor, 'Monitoare'], ram: [MemoryStick, 'Memorie RAM'],
-  processors: [Cpu, 'Procesoare'], motherboards: [Microchip, 'Plăci de bază'], ssds: [HardDrive, 'SSD-uri'],
+const categoryIcons = {
+  mobile: Smartphone, computers: Laptop, components: Cpu, peripherals: Keyboard, gaming: Gamepad2,
+  'photo-video': Camera, 'audio-tv': Tv, appliances: WashingMachine, education: BookOpen, sports: Bike,
+  music: Piano, fashion: Shirt, smartphones: Smartphone, tablets: Tablet, smartwatches: Watch,
+  electronics: Laptop, books: BookOpen, 'game-consoles': Gamepad2, 'graphics-cards': Video,
+  monitors: Monitor, ram: MemoryStick, processors: Cpu, motherboards: Microchip, ssds: HardDrive,
 };
+const categoryName = item => ({ Electronics: 'Electronice', Books: 'Cărți' })[item.name] ?? item.name;
+
+function CategoryDirectory({ items }) {
+  const groups = items.filter(item => item.parentId == null);
+  const leaves = items.length - groups.length;
+  return <section>
+    <SectionTitle title="Explorează categoriile" to="/anunturi" link="Toate anunțurile" />
+    <div className="home-types">{groups.map(item => {
+      const Icon = categoryIcons[item.slug] ?? Boxes;
+      return <Link key={item.id} to={'/anunturi?categoryId=' + item.id} className={'tone-' + (item.id % 5)}>
+        <span><Icon size={25} aria-hidden="true" strokeWidth={1.7} /></span>
+        <strong>{categoryName(item)}</strong>
+        <small>{item.active} {item.active === 1 ? 'anunț' : 'anunțuri'}</small>
+      </Link>;
+    })}</div>
+    {leaves > 0 && <details className="home-directory">
+      <summary>Toate subcategoriile ({leaves}) <ChevronDown size={16} aria-hidden="true" /></summary>
+      <nav aria-label="Subcategorii">{groups.map(group =>
+        <div key={group.id}>
+          <h3>{group.name}</h3>
+          {items.filter(item => item.parentId === group.id).map(item =>
+            <Link key={item.id} to={'/anunturi?categoryId=' + item.id}>
+              {categoryName(item)}<small>{item.active}</small>
+            </Link>)}
+        </div>)}
+      </nav>
+    </details>}
+  </section>;
+}
 const money = (value, currency) => new Intl.NumberFormat('ro-RO', {
   style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: 0, maximumFractionDigits: 2,
 }).format(value);
@@ -68,7 +100,8 @@ function Cards({ entries, types }) {
   const marks = useFavoriteIds(entries.map(({ listing }) => listing.id));
   return <ul className="find-grid">{entries.map(({ listing, currentPrice, endsAt, bids, basedOn }) => {
     const type = types.get(listing.categoryId);
-    const [Icon, label] = categories[type?.slug] ?? [Boxes, type?.name ?? 'Piața'];
+    const Icon = categoryIcons[type?.slug] ?? categoryIcons[types.get(type?.parentId)?.slug] ?? Boxes;
+    const label = type ? categoryName(type) : 'Piața';
     const auction = listing.listingType === 'AUCTION';
     const price = currentPrice ?? listing.price ?? listing.auctionStartingPrice;
     return <li key={listing.id} className="find-card">
@@ -123,16 +156,7 @@ export function Home() {
     </section>
     {feed.failed && <Retry feed={feed} />}
     {!feed.data && !feed.failed && <p role="status">Se încarcă anunțurile…</p>}
-    {!!items.length && <section>
-      <SectionTitle title="Explorează categoriile" to="/anunturi" link="Toate anunțurile" />
-      <div className="home-types">{items.map(({ id, slug, name, active }) => {
-        const [Icon, label] = categories[slug] ?? [Boxes, name];
-        return <Link key={id} to={'/anunturi?categoryId=' + id} className={'tone-' + (id % 5)}>
-          <span><Icon size={25} aria-hidden="true" strokeWidth={1.7} /></span>
-          <strong>{label}</strong><small>{active} {active === 1 ? 'anunț' : 'anunțuri'}</small>
-        </Link>;
-      })}</div>
-    </section>}
+    {!!items.length && <CategoryDirectory items={items} />}
     {!!auctions.length && <section>
       <SectionTitle title="Licitații populare" icon={Gavel} />
       <Cards entries={auctions} types={types} />

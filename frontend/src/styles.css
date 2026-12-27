@@ -180,6 +180,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .listing-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .listing-detail dl { margin-top: 20px; }
 .listing-form form { margin-top: 24px; }
+.listing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 0 16px; }
+.listing-fields .field, .catalog-filter .field { min-width: 0; }
+.listing-fields select, .catalog-filter select { height: 47px; font-size: 14px; }
+.listing-fields label:has(+ select:required)::after, .listing-fields label:has(+ .input-wrap input:required)::after {
+  content: " *"; color: #a04734;
+}
+[data-theme="dark"] .listing-fields label::after { color: #ffb9a7; }
+.listing-form select:disabled, .catalog-filter select:disabled { opacity: .65; }
 .book-lookup { margin-bottom: 20px; padding: 16px; border: 1px solid var(--market-border); border-radius: 12px; }
 .book-lookup > div { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .book-lookup .field { flex: 2 1 200px; min-width: 0; margin: 0; }
@@ -260,7 +268,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .photo-grid li { display: grid; align-content: start; gap: 6px; font-size: 13px; }
 .photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
 
-.catalog-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; align-items: start; margin-bottom: 24px; }
+.catalog-filter { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 24px; }
+@media (max-width: 900px) { .catalog-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 570px) { .catalog-filter { grid-template-columns: minmax(0, 1fr); } }
 .catalog-filter .field, .catalog-filter .listing-actions { margin: 0; }
 .catalog-filter .notice { grid-column: 1 / -1; margin: 0; }
 .spec-filters { grid-column: 1 / -1; min-inline-size: 0; padding: 14px; border: 1px solid var(--market-border); border-radius: 12px; }
@@ -291,6 +301,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .pc-option span { font-size: .85rem; overflow-wrap: anywhere; }
 .pc-option:is(:hover, :focus-visible) strong { text-decoration: underline; }
 .pc-preview { padding: 16px; border: 1px solid var(--market-border); border-radius: 12px; }
+.pc-preview h3 { font-weight: 750; margin-bottom: 12px; }
 .pc-preview p { margin-block: 10px; line-height: 1.5; }
 .pc-preview button { cursor: pointer; font-weight: 700; }
 .price-factors summary { font-weight: 700; cursor: pointer; }
