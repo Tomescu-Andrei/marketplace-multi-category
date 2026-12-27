@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { describeError, listingsApi } from '../auth/api.js';
@@ -12,6 +12,14 @@ const numericFields = {
   ],
   laptop: [['ramGb', 'RAM (GB)'], ['storageGb', 'Stocare (GB)'], ['screenInches', 'Diagonală (inch)']],
 };
+
+function numericLimits(name, phone) {
+  if (name === 'releaseYear') return { min: 1900, max: 9999, step: 1 };
+  if (name === 'daysUsed') return { min: 0, step: 1 };
+  if (name === 'batteryMah' || (!phone && name !== 'screenInches')) return { min: 1, step: 1 };
+  if (name === 'screenInches') return { min: 0.001, max: 99.999, step: 0.001 };
+  return { min: name.endsWith('CameraMp') ? 0 : 0.000001, step: 0.000001 };
+}
 
 function priceIn(amount, currency) {
   return new Intl.NumberFormat('ro-RO', { style: 'currency', currency, currencyDisplay: 'code' }).format(amount);
@@ -83,14 +91,19 @@ export function PcPartValuation({ listing, draft, askingPrice, onUseMedian }) {
   </details>;
 }
 
-export function ComparableValuation({ listing, book = false }) {
+export function ComparableValuation({ listing, book = false, draft, onUsePrice }) {
   const { user } = useAuth();
   const [message, setMessage] = useState('');
+  const [localPrice, setLocalPrice] = useState(null);
   const [busy, setBusy] = useState(false);
   async function estimate() {
     setBusy(true);
+    setLocalPrice(null);
+    setMessage('');
     try {
-      const result = book ? await listingsApi.estimateBook(listing.id) : await listingsApi.estimateConsole(listing.id);
+      const result = draft
+        ? await (book ? listingsApi.previewBook(draft) : listingsApi.previewConsole(draft))
+        : await (book ? listingsApi.estimateBook(listing.id) : listingsApi.estimateConsole(listing.id));
       if (book && result.status === 'MISSING_ATTRIBUTES') {
         setMessage('Pentru estimare, anunțul trebuie să conțină ISBN-ul și starea cărții.');
       } else if (book && result.amount == null) {
@@ -98,26 +111,46 @@ export function ComparableValuation({ listing, book = false }) {
       } else if (result.amount == null) {
         setMessage('Sunt necesare cel puțin trei alte anunțuri comparabile pentru această consolă.');
       } else {
-        const price = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: result.currency }).format(result.amount);
+        const price = priceIn(result.amount, result.currency);
+        if (result.currency === draft?.currency && (result.basis ?? result.status) === 'LOCAL_ASKING_PRICES') {
+          setLocalPrice(result.amount);
+        }
         setMessage(result.basis === 'US_LOOSE_GUIDE'
           ? `Reper PriceCharting (SUA, 7 decembrie 2026), model fără cutie: ${price}.`
           : `Estimare: ${price}, pe baza a ${result.comparableCount} anunțuri similare.`);
       }
-    } catch (error) { setMessage(describeError(error)); }
+    } catch (error) { setMessage(error.errors?.[0]?.message || describeError(error)); }
     finally { setBusy(false); }
   }
-  return <details className="listing-valuation"><summary>Estimare de preț</summary>
-    {user ? <button type="button" disabled={busy} onClick={estimate}>{busy ? 'Se calculează…' : (book ? 'Estimează cartea' : 'Estimează consola')}</button>
+  const content = <>
+    {user ? <button type="button" disabled={busy} onClick={estimate}>
+      {busy ? 'Se calculează…' : draft ? 'Estimează înainte de publicare' : book ? 'Estimează cartea' : 'Estimează consola'}
+    </button>
       : <Link to="/login">Autentifică-te pentru estimare</Link>}
-    <p role="status">{message}</p></details>;
+    <p role="status">{message}</p>
+    {localPrice != null && onUsePrice && <button type="button" onClick={() => onUsePrice(String(localPrice))}>
+      Folosește prețul estimat
+    </button>}
+  </>;
+  if (draft) return <section className="listing-valuation pc-preview">{content}</section>;
+  return <details className="listing-valuation"><summary>Estimare de preț</summary>{content}</details>;
 }
 
-function ValuationForm({ kind, listing }) {
+function ValuationForm({ kind, listing, draft }) {
   const phone = kind === 'handheld';
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const revision = useRef(0);
+  const brand = draft?.brand.value;
+  const year = phone ? draft?.year.value : undefined;
+  useEffect(() => {
+    revision.current++;
+    setBusy(false);
+    setMessage('');
+  }, [brand, year]);
   async function submit(event) {
     event.preventDefault();
+    const request = ++revision.current;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     for (const [name] of numericFields[kind]) {
       if (data[name] === '') delete data[name];
@@ -129,40 +162,48 @@ function ValuationForm({ kind, listing }) {
     setMessage('');
     try {
       const estimate = phone ? await listingsApi.estimateHandheld(data) : await listingsApi.estimateLaptop(data);
+      if (request !== revision.current) return;
       const value = phone ? estimate.normalizedUsedPrice : estimate.estimatedListedPrice;
-      setMessage(phone ? `Scor estimat: ${value.toLocaleString('ro-RO')}`
+      setMessage(phone ? `Scor estimat pe scala normalizată a setului de date: ${value.toLocaleString('ro-RO')}. Scorul nu reprezintă un preț în lei.`
         : `Preț estimat pe scala ofertelor PCComponentes: ${value.toLocaleString('ro-RO')}. Moneda sursei este neconfirmată.`);
     } catch (error) {
-      setMessage(describeError(error));
-    } finally { setBusy(false); }
+      if (request === revision.current) setMessage(describeError(error));
+    } finally { if (request === revision.current) setBusy(false); }
   }
   return <form onSubmit={submit} onChange={() => setMessage('')}>
     <fieldset disabled={busy}>
       <legend>Specificațiile dispozitivului</legend>
-      <label>Marcă <input required maxLength={100} name={phone ? 'deviceBrand' : 'brand'} defaultValue={listing.attributes?.brand || ''} /></label>
+      <label>Marcă <input required maxLength={100} name={phone ? 'deviceBrand' : 'brand'}
+        {...(draft?.brand ?? { defaultValue: listing.attributes?.brand || '' })} /></label>
       {phone ? <label>Sistem de operare <select name="os" required defaultValue=""><option value="">Alege</option>
         {['Android', 'iOS', 'Windows', 'Others'].map(os => <option key={os}>{os}</option>)}</select></label>
         : [['model','Familia modelului',true],['cpu','Procesor',true],['gpu','Placă video',false],['storageType','Tip stocare',false]]
           .map(([name,label,required]) => <label key={name}>{label} <input name={name} required={required} maxLength={100} /></label>)}
-      {numericFields[kind].map(([name,label]) => <label key={name}>{label} <input type="number" step="any"
-        min="0" name={name} required={!phone} defaultValue={name === 'releaseYear' ? listing.attributes?.year : undefined} /></label>)}
+      {phone && <p>Specificațiile numerice sunt opționale. Pentru cele omise, modelul folosește medianele din datele de antrenare.</p>}
+      {numericFields[kind].map(([name,label]) => <label key={name}>{label} <input type="number"
+        {...numericLimits(name, phone)} name={name} required={!phone}
+        {...(name === 'releaseYear' ? draft?.year ?? { defaultValue: listing.attributes?.year } : {})} /></label>)}
       {(phone ? [['supports4g','Suportă 4G?'],['supports5g','Suportă 5G?']] : [['touchscreen','Ecran tactil?']])
         .map(([name,label]) => <label key={name}>{label} <select name={name} required defaultValue="">
           <option value="">Alege</option><option value="yes">Da</option><option value="no">Nu</option></select></label>)}
-      <button type="submit">{busy ? 'Se calculează…' : 'Calculează estimarea'}</button>
+      <button type="submit">{busy ? 'Se calculează…' : draft ? 'Estimează înainte de publicare' : 'Calculează estimarea'}</button>
     </fieldset>
     <p role="status">{message}</p>
   </form>;
 }
 
-export default function ListingValuation({ listing }) {
+export default function ListingValuation({ listing, draft }) {
   const { user } = useAuth();
   const [kind, setKind] = useState('');
-  return <details className="listing-valuation"><summary>Estimare AI</summary>
-    {user ? <><label>Tip dispozitiv <select value={kind} onChange={event => setKind(event.target.value)}>
+  const content = user ? <><label>Tip dispozitiv <select value={kind} onChange={event => setKind(event.target.value)}>
       <option value="">Alege</option><option value="handheld">Telefon sau tabletă</option>
       <option value="laptop">Laptop recondiționat</option></select></label>
-      {kind && <ValuationForm key={kind} kind={kind} listing={listing} />}</>
-      : <Link to="/login">Autentifică-te pentru estimare</Link>}
-  </details>;
+      {kind && <ValuationForm key={kind} kind={kind} listing={listing} draft={draft} />}</>
+      : <Link to="/login">Autentifică-te pentru estimare</Link>;
+  if (draft) return <section className="listing-valuation pc-preview">
+    <h2>Estimare AI înainte de publicare</h2>
+    <p>Opțional. Marca și anul lansării se actualizează și în anunț. Celelalte date sunt folosite doar pentru estimare.</p>
+    {content}
+  </section>;
+  return <details className="listing-valuation"><summary>Estimare AI</summary>{content}</details>;
 }

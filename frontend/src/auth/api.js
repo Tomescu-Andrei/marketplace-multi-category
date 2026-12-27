@@ -60,7 +60,9 @@ export const listingsApi = {
   lookupPcPart: (slug, query, options) =>
     request(`/products/pc-parts/${encodeURIComponent(slug)}?q=${encodeURIComponent(query)}`, options),
   estimateBook: (id) => mutate(`/valuations/book/${encodeURIComponent(id)}`),
+  previewBook: (values) => mutate('/valuations/book/preview', values),
   estimateConsole: (id) => mutate(`/valuations/console/${encodeURIComponent(id)}`),
+  previewConsole: (values) => mutate('/valuations/console/preview', values),
   estimateHandheld: (values) => mutate('/valuations/handheld', values),
   estimateLaptop: (values) => mutate('/valuations/laptop', values),
   list: (options, query = '') => request(`/listings${query}`, options),

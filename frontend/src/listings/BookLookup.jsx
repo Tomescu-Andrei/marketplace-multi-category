@@ -11,8 +11,7 @@ export const bookFields = {
   page_count: { label: 'Număr de pagini', max: 2147483647 },
 };
 
-export default function BookLookup({ initialIsbn, onResult }) {
-  const [isbn, setIsbn] = useState(initialIsbn ?? '');
+export default function BookLookup({ isbn, onChange, onResult }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const pending = useRef(null);
@@ -20,7 +19,7 @@ export default function BookLookup({ initialIsbn, onResult }) {
 
   function change(event) {
     pending.current?.abort();
-    setIsbn(event.target.value);
+    onChange(event);
     setLoading(false);
     setMessage('');
     onResult({});

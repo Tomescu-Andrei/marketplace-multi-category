@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -335,10 +335,10 @@ function AttributeField({ definition, value, suggestions, control }) {
       <option value="">Alege</option>{[...new Set([...options, ...(value ? [value] : [])])].map(v => <option key={v}>{v}</option>)}
     </select></div>;
   if (code === 'controller_count') return <Field label={name} name={`attributes.${code}`} type="number"
-    min="0" max="16" step="1" required defaultValue={value ?? 1} />;
+    min="0" max="16" step="1" required {...input} />;
   if (dataType === 'BOOLEAN') return <div className="field">
     <label htmlFor={`attribute-${code}`}>{name}</label>
-    <select id={`attribute-${code}`} name={`attributes.${code}`} required={required} defaultValue={String(value ?? '')}>
+    <select id={`attribute-${code}`} name={`attributes.${code}`} required={required} {...input}>
       <option value="">{required ? 'Alege o opțiune' : 'Nespecificat'}</option>
       <option value="true">Da</option>
       <option value="false">Nu</option>
@@ -360,17 +360,20 @@ export function EditListing() {
     : <p role="alert">Poți edita doar anunțurile tale.</p>}</Resource>;
 }
 
-function partDraft(category, values, currency, listingId) {
+function valuationDraft(category, values, currency, listingId) {
   const attributes = {};
+  const book = category.slug === 'books';
   for (const { code, required, dataType } of category.attributes) {
-    const raw = String(values[code] ?? '').trim();
-    if (!raw && required) return null;
-    if (raw) attributes[code] = dataType === 'NUMBER' ? Number(raw) : raw;
+    if (book && code !== 'isbn' && code !== 'book_condition') continue;
+    const raw = String(values[code] ?? (code === 'controller_count' ? 1 : '')).trim();
+    if (!raw && (required || book)) return null;
+    if (raw) attributes[code] = dataType === 'NUMBER' ? Number(raw) : dataType === 'BOOLEAN' ? raw === 'true' : raw;
   }
   return { categoryId: category.id, currency, listingId, attributes };
 }
 
 export function ListingForm({ existing }) {
+  const formId = useId();
   const navigate = useNavigate();
   const { refresh } = useAuth();
   const categories = useResource(loadCategories);
@@ -378,14 +381,19 @@ export function ListingForm({ existing }) {
   const [listingType, setListingType] = useState(existing?.listingType ?? 'FIXED_PRICE');
   const category = useResource(categoryId ? listingsApi.category : emptyCategory, categoryId);
   const isBook = category.data?.slug === 'books' && category.data.attributes.some(({ code }) => code === 'isbn');
+  const isConsole = category.data?.slug === 'game-consoles';
+  const isElectronics = category.data?.slug === 'electronics';
   const [manual, setManual] = useState({ ...existing?.attributes, title: existing?.title });
   const [metadata, setMetadata] = useState({});
   const original = Number(categoryId) === existing?.categoryId ? existing.attributes : undefined;
 
   function editable(code) {
     return {
-      value: manual[code] ?? metadata[code] ?? '',
-      onChange: (event) => setManual({ ...manual, [code]: event.target.value }),
+      value: manual[code] ?? metadata[code] ?? (code === 'controller_count' ? 1 : ''),
+      onChange: (event) => {
+        const value = event.target.value;
+        setManual((current) => ({ ...current, [code]: value }));
+      },
     };
   }
 
@@ -412,7 +420,7 @@ export function ListingForm({ existing }) {
   const currency = existing?.currency ?? 'RON';
   const [price, setPrice] = useState(String(existing?.price ?? ''));
   const isPart = category.data?.attributes.some(({ code }) => code === 'part_condition');
-  const draft = isPart && partDraft(category.data, manual, currency, existing?.id);
+  const draft = (isPart || isBook || isConsole) && valuationDraft(category.data, manual, currency, existing?.id);
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
 
   async function submit(event) {
@@ -474,7 +482,8 @@ export function ListingForm({ existing }) {
   return <section className="market-panel listing-form">
     <h1>{heading}</h1>
     <p>Completează detaliile produsului și stabilește prețul.</p>
-    <Resource result={categories}>{(items) => items.length ? <form onSubmit={submit} aria-busy={busy}>
+    <Resource result={categories}>{(items) => items.length ? <>
+    <form id={formId} onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={busy}>
         <div className="field">
           <label htmlFor="listing-category">Categorie</label>
@@ -496,7 +505,7 @@ export function ListingForm({ existing }) {
             <option value="AUCTION">Licitație</option>
           </select>
         </div>}
-        {isBook && <BookLookup initialIsbn={original?.isbn} onResult={applyBookDetails} />}
+        {isBook && <BookLookup isbn={manual.isbn ?? ''} onChange={editable('isbn').onChange} onResult={applyBookDetails} />}
         <Field label="Titlu" name="title" maxLength={200} required {...editable('title')} />
         <div className="field">
           <label htmlFor="listing-description">Descriere</label>
@@ -528,7 +537,7 @@ export function ListingForm({ existing }) {
                 {...(max ? { type: 'number', min: 1, step: 1, max } : { maxLength: 1000 })} {...editable(code)} />;
             }
             return <AttributeField key={code} definition={definition}
-              control={isPart ? editable(code) : undefined}
+              control={isPart || isBook || isConsole || isElectronics ? editable(code) : undefined}
               suggestions={suggestions?.[code]} value={original?.[code]} />;
           })}
         </fieldset>}</Resource>}
@@ -537,6 +546,11 @@ export function ListingForm({ existing }) {
               askingPrice={listingType === 'FIXED_PRICE' ? Number(price) : null}
               onUseMedian={listingType === 'FIXED_PRICE' ? setPrice : undefined} />
           : <p>Completează specificațiile și starea pentru a estima prețul înainte de publicare.</p>)}
+        {(isBook || isConsole) && (draft
+          ? <ComparableValuation key={JSON.stringify(draft)} book={isBook} draft={draft}
+              onUsePrice={listingType === 'FIXED_PRICE' ? setPrice : undefined} />
+          : <p>{isBook ? 'Completează ISBN-ul și starea cărții pentru a estima prețul.'
+            : 'Completează detaliile consolei pentru a estima prețul.'}</p>)}
         <ListingPhotos photos={photos} onChange={(next) => { setPhotos(next); setPhotosChanged(true); }} />
         {failure && <div className="notice error" role="alert">
           <div>{failure.message}
@@ -544,11 +558,13 @@ export function ListingForm({ existing }) {
               <li key={index}>{category.data?.attributes.find(({ code }) => field === `attributes.${code}`)?.name ?? field}: {message}</li>)}</ul>}
           </div>
         </div>}
-        <button className="primary-button" type="submit" disabled={!categoryId || !category.data || busy}>
-          {existing ? (busy ? 'Se salvează…' : 'Salvează modificările') : (busy ? 'Se publică…' : 'Publică anunțul')}
-        </button>
       </fieldset>
-    </form> : <p>Nu există categorii disponibile momentan.</p>}</Resource>
+    </form>
+    {isElectronics && <ListingValuation draft={{ brand: editable('brand'), year: editable('year') }} />}
+    <button className="primary-button" form={formId} type="submit" disabled={!categoryId || !category.data || busy}>
+      {existing ? (busy ? 'Se salvează…' : 'Salvează modificările') : (busy ? 'Se publică…' : 'Publică anunțul')}
+    </button>
+    </> : <p>Nu există categorii disponibile momentan.</p>}</Resource>
   </section>;
 }
 
