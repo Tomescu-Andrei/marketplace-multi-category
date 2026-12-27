@@ -5,6 +5,38 @@ M1 is verified. M2 provides registration, session login/logout, public listing p
 and authenticated publishing through the React interface. Sellers can edit and
 delete their own listings, and visitors can filter the paginated catalog by category.
 M3 adds scheduled auctions, concurrent bid validation, bid history and live updates.
+The [auction detail page](docs/auctions.md) counts down to opening and closing,
+reconnects after a WebSocket interruption and lets the seller cancel before opening.
+
+## Discovery and viewing history
+
+Select a category to show its filters. Use attribute codes returned by
+`GET /api/v1/categories/{id}` alongside search, price and pagination options.
+For example, `GET /api/v1/listings?categoryId=1&spec.brand=Lenovo&minSpec.year=2020&maxSpec.year=2024`
+matches both endpoint years. Use `spec.CODE` for text, true/false or an exact
+number. Text uses case-insensitive substring matching except for exact condition
+and normalized ISBN values. Missing attributes do not match a supplied filter.
+
+`GET /api/v1/listings/{id}/similar` returns up to four recommendations by
+default (limit 1–12), each with a listing and matching attribute codes. It ranks
+up to 500 other active listings from the same category, prioritizing matching
+identifiers and then recency when selecting candidates. Weighted TF-IDF cosine
+similarity uses title words and product attributes. No viewing history is needed.
+
+For signed-in users, **Istoric vizualizări** (`/istoric`) keeps the 100 most
+recent distinct listings. Opening a detail page records a visit via
+`PUT /api/v1/history/{listingId}`. Use `GET /api/v1/history?limit=20&offset=0`
+to read your own history and DELETE on the item or collection to remove one
+entry or clear the list. Writes require the session CSRF token. Restart the
+backend with the updated code to apply Flyway V15.
+
+## Price estimation
+
+[Previews before publication](docs/valuation-previews.md) cover books, consoles,
+electronics and PC components. For supported PC models, expand **Cum s-a calculat
+reperul AI?** to see how individual specifications contribute to the catalog price.
+See the [PC evaluation](docs/pc-parts.md#xgboost-and-java-inference) and
+[phone and laptop latency](docs/device-latency.md) for measurements and reproduction.
 
 M4 exposes `POST /api/v1/valuations/handheld` for signed-in users. Send the session
 cookie and current `X-CSRF-TOKEN` header as for listing creation. Example JSON:
@@ -251,7 +283,8 @@ See [authentication](docs/authentication.md) for the full contract.
 The five category/listing operations remain under `/api/v1/categories` and
 `/api/v1/listings`. Swagger describes all operations, constraints and errors.
 FIXED_PRICE requires a positive price with at most two decimal places. AUCTION
-stores metadata only; bidding belongs to M3. Errors include `code` and field details.
+uses the [auction lifecycle and bidding API](docs/auctions.md).
+Errors include `code` and field details.
 
 Native Java debugging remains available with JDK 21 and Maven 3.9+: start the database
 with `docker compose up -d postgres`, then run `mvn spring-boot:run` from `backend/`.
@@ -276,5 +309,5 @@ session storage is needed before deploying multiple instances.
 - [API errors](docs/api-errors.md)
 - [Testing and demo](docs/testing.md)
 - [M1 verification report](docs/m1-verification.md)
-- [Research proposal](docs/research-proposal.md): planned experiments; no trained model or results yet.
+- [Research proposal](docs/research-proposal.md) and [PC model results](docs/pc-parts.md).
 - [Instructions and milestones](AGENTS.md)
