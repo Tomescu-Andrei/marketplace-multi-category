@@ -8,7 +8,7 @@ import { ApiError, activityApi, auctionApi, authApi, listingsApi, overviewApi, t
 
 vi.mock('./auth/api.js', async (original) => ({
   ...await original(),
-  overviewApi: { home: vi.fn() },
+  overviewApi: { home: vi.fn(), dashboard: vi.fn() },
   tradingApi: { suggestions: vi.fn() },
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
@@ -229,12 +229,13 @@ describe('listing screens', () => {
     expect(screen.queryByLabelText(/necitit/)).not.toBeInTheDocument();
   });
 
-  it.each(['/favorite', '/licitatii', '/notificari', '/istoric'])('requires login for %s', async (path) => {
+  it.each(['/favorite', '/licitatii', '/notificari', '/istoric', '/dashboard'])('requires login for %s', async (path) => {
     mount(path);
     expect(await screen.findByLabelText('Username sau e-mail')).toBeVisible();
     expect(activityApi.unread).not.toHaveBeenCalled();
     expect(activityApi.favorites).not.toHaveBeenCalled();
     expect(activityApi.history).not.toHaveBeenCalled();
+    expect(overviewApi.dashboard).not.toHaveBeenCalled();
     expect(activityApi.auctions).not.toHaveBeenCalled();
     expect(activityApi.notifications).not.toHaveBeenCalled();
   });
@@ -269,6 +270,28 @@ describe('listing screens', () => {
     expect(screen.getAllByRole('link', { name: 'Laptop' })).toHaveLength(1);
     expect(screen.getByText('7 oferte')).toBeVisible();
     expect(screen.getByText(/420/)).toHaveTextContent('420 RON');
+    expect(screen.getByRole('link', { name: 'Panoul meu' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('changes dashboard windows, inspects daily sales and pages through seller listings', async () => {
+    authApi.me.mockResolvedValue(account);
+    overviewApi.dashboard.mockImplementation(async (days, offset) => ({
+      personal: { favorites: 5, unreadMessages: 2, participating: 1 }, active: 6, saved: 18,
+      days: Array.from({ length: days }, (_, i) => ({ date: new Date(2026, 1, i + 1).toISOString().slice(0, 10),
+        views: 1, sales: i === 1 ? 2 : 0 })),
+      revenue: [{ currency: 'RON', total: 345, sales: 2 }],
+      listings: [{ ...listing, title: offset ? 'Tastatură' : 'Laptop', status: 'ACTIVE', views: days, favorites: 1, conversations: 1 }],
+      hasMore: !offset,
+    }));
+    mount('/dashboard');
+    expect(await screen.findByText(/345/)).toHaveTextContent('345 RON');
+    fireEvent.click(screen.getByRole('button', { name: '7 zile' }));
+    expect(await screen.findByRole('slider')).toHaveAttribute('max', '6');
+    fireEvent.click(screen.getByRole('button', { name: 'Vânzări' }));
+    expect(screen.getByRole('slider')).toHaveValue('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Înainte' }));
+    expect(await screen.findByText('Tastatură')).toBeVisible();
+    expect(overviewApi.dashboard).toHaveBeenLastCalledWith(7, 8, expect.anything());
   });
 
   it('opens a listing from the public catalog as a visitor', async () => {

@@ -55,6 +55,7 @@ export const authApi = {
 
 export const overviewApi = {
   home: (options) => request('/home', options),
+  dashboard: (days, offset, options) => request('/dashboard?days=' + days + '&offset=' + offset, options),
 };
 
 export const listingsApi = {

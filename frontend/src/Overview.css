@@ -76,6 +76,46 @@
 .find-card .favorite-action button { background: var(--market-panel); border-radius: 50%; padding: 0; width: 38px; min-height: 38px; font-size: 0; gap: 0; justify-content: center; }
 .find-card .favorite-action p { position: absolute; right: 0; background: var(--market-panel); padding: 10px; width: min(220px, 36vw); font-size: 12px; border-radius: 12px; }
 .home-empty { display: grid; place-items: center; text-align: center; gap: 14px; padding: 32px 0; }
+.dash-heading h1 { margin-top: 4px; font-size: clamp(28px,3vw,42px); }
+.dash-eyebrow { color: var(--accent); }
+.dash-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 24px 0 36px; }
+.dash-quick a, .metric span, .dash-switch, .dash-controls, .dash-pages, .dash-pages button { display: flex; align-items: center; gap: 10px; }
+.dash-quick a { padding: 16px 20px; font-size: 14px; font-weight: 700; }
+.dash-quick svg { width: 19px; color: var(--accent); }
+.dash-quick strong { margin-left: auto; font-size: 14px; padding: 4px 10px; color: var(--accent); background: var(--tint); border-radius: 10px; }
+.dash-switch { background: var(--market-panel); padding: 4px; gap: 3px; border: 1px solid var(--market-border); border-radius: 12px; }
+.dash-switch button, .dash-pages button { border-radius: 9px; padding: 7px 13px; font-size: 13px; font-weight: 750; }
+.dash-switch button[aria-pressed=true] { background: var(--ink); color: var(--market-panel); }
+.dash-controls > button { padding: 10px; }
+.metric { padding: 20px 22px; display: grid; gap: 7px; }
+.metric span { font-size: 14px; font-weight: 700; }
+.metric svg { color: var(--accent); }
+.metric strong, .sales-total strong { font-size: 32px; letter-spacing: -.05em; font-weight: 800; line-height: 1.25; }
+.dash-charts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 18px; margin-block: 18px; }
+.dash-panel, .sales-total { padding: clamp(16px,2vw,28px); }
+.dash-panel h2, .sales-total h2 { font-size: 21px; }
+.sales-total { border-radius: 18px; color: #fff; background: radial-gradient(ellipse at 110% 0%, #39715b, transparent 70%), #143e33; display: flex; flex-direction: column; gap: 10px; }
+.sales-total svg, .sales-total strong { color: #d1eca4; }
+.sales-total p, .sales-total small { margin: 0; color: #d6e5d7; font-size: 13px; }
+.sales-total small { margin-top: auto; padding-top: 14px; }
+.sales-total div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 8px; }
+.sales-total strong { font-size: clamp(21px,2vw,30px); overflow-wrap: anywhere; }
+.sales-total span { font-size: 13px; }
+.trend-chart { position: relative; height: 155px; }
+.trend-chart svg, .trend-chart input { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trend-chart input { opacity: 0; cursor: crosshair; }
+.trend-chart:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.trend-chart rect { fill: #8ebba0; }
+.trend-chart .chosen { fill: var(--ink); }
+.trend-axis, .dash-pages { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.chart-detail strong { color: var(--ink); font-size: 16px; margin-left: 6px; }
+.seller-rows table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.seller-rows th, .seller-rows td { text-align: right; padding: 16px 7px; border-bottom: 1px solid var(--market-border); }
+.seller-rows th:first-child { text-align: left; max-width: 28ch; overflow-wrap: anywhere; }
+.seller-rows th svg { display: inline; }
+.seller-rows thead th { font-size: 12px; color: var(--subtle); }
+.seller-rows [data-state] { border-radius: 8px; padding: 4px 9px; background: var(--market-field); font-size: 12px; font-weight: 700; }
+.seller-rows [data-state=ACTIVE] { background: var(--tint); color: var(--accent); }
 @media (max-width: 1150px) {
   .home-types { gap: 7px; }
   .home-types strong { font-size: 12px; }
@@ -92,6 +132,14 @@
   .home-types a { display: grid; grid-template-columns: auto 1fr; text-align: left; padding: 10px; gap: 0 12px; }
   .home-types a span { grid-row: span 2; margin: 0; }
   .find-grid, .metric-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  .dash-quick { gap: 8px; }
+  .dash-quick a { padding: 12px; font-size: 13px; }
+  .seller-rows :is(table, tbody, tr, th, td) { display: block; }
+  .seller-rows thead { display: none; }
+  .seller-rows tr { border-top: 1px solid var(--market-border); margin-top: 12px; }
+  .seller-rows th:first-child { max-width: none; border: none; }
+  .seller-rows td { display: flex; justify-content: space-between; align-items: center; border: none; padding-block: 5px; }
+  .seller-rows td::before { content: attr(data-label); font-size: 12px; color: var(--subtle); }
 }
 @media (max-width: 720px) {
   .market-header { gap: 10px; padding-block: 14px; }
@@ -117,6 +165,12 @@
   .find-copy h3, .find-copy strong { font-size: 15px; }
   .find-time { font-size: 10px; left: 5px; bottom: 5px; padding: 5px 7px; }
   .find-image > svg { width: 38px; }
+  .dash-charts, .dash-quick { grid-template-columns: minmax(0, 1fr); }
+  .dash-quick { margin-block: 16px 22px; }
+  .metric { padding: 14px; }
+  .metric span { font-size: 12px; gap: 6px; }
+  .metric strong { font-size: 25px; }
+  .dash-switch button { font-size: 12px; padding: 6px 9px; }
   .overview-action { padding: 10px 12px; }
 }
 @media (max-width: 380px) {

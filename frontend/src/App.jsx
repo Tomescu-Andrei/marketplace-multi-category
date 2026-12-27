@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
-import { History, MessagesSquare, Sparkles, Menu, X } from 'lucide-react';
-import { Home } from './Overview.jsx';
+import { History, MessagesSquare, Sparkles, LayoutDashboard, Menu, X } from 'lucide-react';
+import { Home, Dashboard } from './Overview.jsx';
 import { Inbox, Conversation, SellerProfile, Suggestions } from './Trading.jsx';
 import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
@@ -37,6 +37,7 @@ function Layout({ children, marketplace, unread }) {
         onClick={event => { if (event.target.closest('a')) setExpanded(false); }} aria-label="Navigare principală">
       <Link to="/anunturi">Anunțuri</Link>
       {user && <>
+        <Link to="/dashboard" aria-current={pathname === '/dashboard' ? 'page' : undefined}><LayoutDashboard size={17} aria-hidden="true" /> Panoul meu</Link>
         <Link to="/favorite"><Heart size={17} aria-hidden="true" /> Favorite</Link>
         <Link to="/mesaje"><MessagesSquare size={17} aria-hidden="true" /> Mesaje</Link>
         <NotificationLink count={unread.data} />
@@ -148,6 +149,7 @@ function Account({ unread }) {
     <h2>Salut, {user.displayName}.</h2><p className="form-intro">Bine ai venit în contul tău.</p>
     {(failure || error) && <div className="notice error" role="alert">{failure || error}</div>}
     <nav className="account-actions" aria-label="Acțiuni marketplace">
+      <Link className="primary-button secondary-button" to="/dashboard"><LayoutDashboard size={20} /> Panoul meu</Link>
       <Link className="primary-button" to="/anunturi/nou"><Plus size={20} aria-hidden="true" /> Publică un anunț</Link>
       <Link className="primary-button secondary-button" to="/anunturi"><Package2 size={20} aria-hidden="true" /> Vezi anunțurile</Link>
       <Link className="primary-button secondary-button" to="/anunturi/ale-mele"><UserRound size={20} aria-hidden="true" /> Anunțurile mele</Link>
@@ -173,7 +175,7 @@ export default function App() {
   const { pathname, search } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const unread = useUnreadCount();
-  const personal = ['/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
+  const personal = ['/dashboard', '/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
     || path.startsWith('/mesaje/');
   const marketplace = personal || path.startsWith('/vanzatori/') || path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
   const requiresSession = personal || !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
@@ -182,6 +184,7 @@ export default function App() {
     : requiresSession && status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
       : <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/dashboard" element={user ? <Dashboard key={user.id} user={user} /> : <Navigate to="/login" replace />} />
         <Route path="/anunturi" element={<ListingCatalog key={search} />} />
         <Route path="/vanzatori/:id" element={<SellerProfile key={path} />} />
         <Route path="/mesaje" element={user ? <Inbox key={user.id} /> : <Navigate to="/login" replace />} />
