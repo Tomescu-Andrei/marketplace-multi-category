@@ -8,6 +8,21 @@ M3 adds scheduled auctions, concurrent bid validation, bid history and live upda
 The [auction detail page](docs/auctions.md) counts down to opening and closing,
 reconnects after a WebSocket interruption and lets the seller cancel before opening.
 
+## Product groups and estimates in lei
+
+Flyway V18 adds a [two-level catalog](docs/catalog.md) with 12 groups and 61
+product categories. Existing listings retain their IDs. For a new phone use
+**Telefoane și gadgeturi → Smartphone-uri**. Enter the title, brand, model,
+condition and optional specs, then select **Calculează din date locale**.
+The [local estimator](docs/trading.md#local-estimates) distinguishes comparable
+sales, adjusted component sales and asking prices. A seller can apply the
+result explicitly. A missing result means there is insufficient local evidence.
+
+V19 adds [AI evaluation](docs/trading.md#ai-dashboard) under **Contul meu**
+for authorized accounts. It separates prospective results in RON from
+[offline model comparisons](docs/ml-expansion.md), including XGBoost for RAM,
+model-name features for processors and SSDs, and HDD estimates.
+
 ## Homepage and seller dashboard
 
 The homepage at `/` links searches and category filters to the catalog.
@@ -144,7 +159,7 @@ Coordinate rate limits across instances before scaling out.
 ## PC hardware estimates
 
 Publish a listing under **Plăci video**, **Monitoare**, **Memorie RAM**,
-**Procesoare**, **Plăci de bază** or **SSD-uri**.
+**Procesoare**, **Plăci de bază**, **SSD-uri** or **HDD-uri**.
 The form suggests values supported by the model. For example, use Sapphire,
 RX 9060 XT 16 GB and Bună. On the listing page, sign in and open
 **Estimare AI și prețuri locale**. The example returns a historical catalog
@@ -163,15 +178,16 @@ CSRF header and JSON containing `categoryId`, `currency` and `attributes`. Inclu
 `listingId` when editing to exclude the listing. The endpoint neither persists
 the draft nor requires a price, title or description.
 
-For processors, motherboards and SSDs, enter the exact model without the brand.
-Local comparisons use this name. The catalog model uses the brand and technical
-specifications. Try these examples with condition **Bună**.
+For processors, motherboards, HDDs and SSDs, enter the exact model without the brand.
+Local comparisons use this name. The catalog models for processors and SSDs also
+use terms in the name. Try these examples with condition **Bună**.
 
 | Category | Brand and model | Specifications | Catalog estimate |
 |---|---|---|---:|
-| Procesoare | AMD · Ryzen 7 7800X3D | Zen 4, 8 cores, 4.2 GHz base, 120 W | 290.51 USD |
+| Procesoare | AMD · Ryzen 7 7800X3D | Zen 4, 8 cores, 4.2 GHz base, 120 W | 275.95 USD |
 | Plăci de bază | Asus · PRIME B550M-A WIFI II | AM4, B550, Micro ATX, 4 slots, 128 GB max | 178.00 USD |
-| SSD-uri | Crucial · P3 Plus | 2000 GB, M.2-2280, M.2 PCIe 4.0 X4 | 190.38 USD |
+| SSD-uri | Crucial · P3 Plus | 2000 GB, M.2-2280, M.2 PCIe 4.0 X4 | 106.34 USD |
+| HDD-uri | Western Digital · Caviar Black | 2000 GB, 3.5, SATA 6.0 Gb/s, 7200 rpm | 123.41 USD |
 
 `POST /api/v1/valuations/pc-part/{listingId}` uses the session and CSRF header
 with no request body. It returns two independent results.
