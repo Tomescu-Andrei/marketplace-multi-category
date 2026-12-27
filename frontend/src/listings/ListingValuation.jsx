@@ -13,15 +13,19 @@ const numericFields = {
   laptop: [['ramGb', 'RAM (GB)'], ['storageGb', 'Stocare (GB)'], ['screenInches', 'Diagonală (inch)']],
 };
 
-export function ConsoleValuation({ listing }) {
+export function ComparableValuation({ listing, book = false }) {
   const { user } = useAuth();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function estimate() {
     setBusy(true);
     try {
-      const result = await listingsApi.estimateConsole(listing.id);
-      if (result.amount == null) {
+      const result = book ? await listingsApi.estimateBook(listing.id) : await listingsApi.estimateConsole(listing.id);
+      if (book && result.status === 'MISSING_ATTRIBUTES') {
+        setMessage('Pentru estimare, anunțul trebuie să conțină ISBN-ul și starea cărții.');
+      } else if (book && result.amount == null) {
+        setMessage(`Oferte comparabile: ${result.comparableCount} din minimum 3 pentru aceeași ediție și monedă.`);
+      } else if (result.amount == null) {
         setMessage('Sunt necesare cel puțin trei alte anunțuri comparabile pentru această consolă.');
       } else {
         const price = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: result.currency }).format(result.amount);
@@ -33,7 +37,7 @@ export function ConsoleValuation({ listing }) {
     finally { setBusy(false); }
   }
   return <details className="listing-valuation"><summary>Estimare de preț</summary>
-    {user ? <button type="button" disabled={busy} onClick={estimate}>{busy ? 'Se calculează…' : 'Estimează consola'}</button>
+    {user ? <button type="button" disabled={busy} onClick={estimate}>{busy ? 'Se calculează…' : (book ? 'Estimează cartea' : 'Estimează consola')}</button>
       : <Link to="/login">Autentifică-te pentru estimare</Link>}
     <p role="status">{message}</p></details>;
 }

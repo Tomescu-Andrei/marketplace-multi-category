@@ -34,6 +34,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 List.of(new ValidationError("password", exception.getMessage())), request);
     }
 
+    @ExceptionHandler(BookLookupUnavailableException.class)
+    ResponseEntity<Object> bookLookupUnavailable(BookLookupUnavailableException exception, WebRequest request) {
+        return respond(exception, HttpStatus.SERVICE_UNAVAILABLE, "BOOK_LOOKUP_UNAVAILABLE",
+                exception.getMessage(), List.of(), request);
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<Object> notFound(ResourceNotFoundException exception, WebRequest request) {
         return respond(exception, HttpStatus.NOT_FOUND, "NOT_FOUND", exception.getMessage(), List.of(), request);

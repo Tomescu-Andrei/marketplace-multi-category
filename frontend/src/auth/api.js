@@ -54,6 +54,8 @@ export const authApi = {
 };
 
 export const listingsApi = {
+  lookupBook: (isbn, options) => request(`/products/books/${encodeURIComponent(isbn)}`, options),
+  estimateBook: (id) => mutate(`/valuations/book/${encodeURIComponent(id)}`),
   estimateConsole: (id) => mutate(`/valuations/console/${encodeURIComponent(id)}`),
   estimateHandheld: (values) => mutate('/valuations/handheld', values),
   estimateLaptop: (values) => mutate('/valuations/laptop', values),

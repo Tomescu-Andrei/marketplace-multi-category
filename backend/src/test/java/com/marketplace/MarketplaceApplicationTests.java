@@ -118,7 +118,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(11);
+        assertThat(flyway.info().applied()).hasSize(12);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -145,6 +145,40 @@ class MarketplaceApplicationTests {
         mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.currency").value("RON")).andExpect(jsonPath("$.amount").value(2000.0))
                 .andExpect(jsonPath("$.comparableCount").value(3));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void bookLookupRequiresAuthentication() throws Exception {
+        mvc.perform(get("/api/v1/products/books/9789735050597")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void bookLookupRejectsInvalidChecksumBeforeCallingProvider() throws Exception {
+        mvc.perform(get("/api/v1/products/books/9789735050598")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("isbn"));
+    }
+
+    @Test
+    void bookMetadataIsValidatedAndSavedWithoutCallingProvider() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        body.put("categoryId", 2).put("title", "Solenoid");
+        var attrs = body.putObject("attributes").put("author", "Mircea Cărtărescu")
+                .put("isbn", "9735050595").put("publisher", "Humanitas").put("publication_year", 2015)
+                .put("language", "Română").put("page_count", 840);
+        var result = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isCreated()).andReturn();
+        long id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(get("/api/v1/listings/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.attributes.isbn").value("9789735050597"))
+                .andExpect(jsonPath("$.attributes.publication_year").value(2015))
+                .andExpect(jsonPath("$.attributes.publisher").value("Humanitas"))
+                .andExpect(jsonPath("$.attributes.language").value("Română"))
+                .andExpect(jsonPath("$.attributes.page_count").value(840));
+        attrs.put("page_count", 12.5);
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("attributes.page_count"));
     }
 
     @Test
@@ -680,6 +714,7 @@ class MarketplaceApplicationTests {
         assertThat(api.at("/info/title").asText()).isEqualTo("Multi-Category Marketplace API");
         var paths = api.get("paths");
         assertThat(paths.get("/api/v1/categories").has("get")).isTrue();
+        assertThat(paths.at("/~1api~1v1~1products~1books~1{isbn}/get/responses/503").isMissingNode()).isFalse();
         assertThat(paths.get("/api/v1/categories/{id}").has("get")).isTrue();
         assertThat(paths.get("/api/v1/listings/{id}").has("get")).isTrue();
         assertThat(paths.get("/api/v1/listings").has("get")).isTrue();

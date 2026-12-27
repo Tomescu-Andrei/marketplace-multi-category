@@ -4,8 +4,9 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { auctionApi, describeError, listingsApi } from '../auth/api.js';
 import ListingPhotos from './ListingPhotos.jsx';
+import BookLookup, { bookFields } from './BookLookup.jsx';
 import ListingGallery from './ListingGallery.jsx';
-import ListingValuation, { ConsoleValuation } from './ListingValuation.jsx';
+import ListingValuation, { ComparableValuation } from './ListingValuation.jsx';
 
 function useResource(load, id) {
   const [result, setResult] = useState(null);
@@ -309,17 +310,18 @@ function ListingAttributes({ listing }) {
       </div>)}
     </dl>}
     {category.data?.slug === 'electronics' && <ListingValuation key={listing.id} listing={listing} />}
-    {category.data?.slug === 'game-consoles' && <ConsoleValuation key={listing.id} listing={listing} />}
+    {category.data?.slug === 'books' && <ComparableValuation key={listing.id} listing={listing} book />}
+    {category.data?.slug === 'game-consoles' && <ComparableValuation key={listing.id} listing={listing} />}
   </>;
 }
 
 function AttributeField({ definition, value }) {
   const { name, code, required, dataType } = definition;
-  const options = code === 'console_model' ? ['PS5 Disc','PS5 Digital','PS5 Slim Disc','PS5 Slim Digital',
+  const options = code === 'book_condition' ? ['Uzată', 'Bună', 'Foarte bună', 'Ca nouă'] : code === 'console_model' ? ['PS5 Disc','PS5 Digital','PS5 Slim Disc','PS5 Slim Digital',
     'Xbox Series X 1TB','Xbox Series S 512GB','Nintendo Switch Lite Gray','Nintendo Switch OLED White']
     : code === 'console_condition' ? ['Ca nouă','Bună','Uzată','Defectă'] : null;
   if (options) return <div className="field"><label htmlFor={code}>{name}</label>
-    <select id={code} name={`attributes.${code}`} required defaultValue={value ?? ''}>
+    <select id={code} name={`attributes.${code}`} required={required} defaultValue={value ?? ''}>
       <option value="">Alege</option>{[...new Set([...options, ...(value ? [value] : [])])].map(v => <option key={v}>{v}</option>)}
     </select></div>;
   if (code === 'controller_count') return <Field label={name} name={`attributes.${code}`} type="number"
@@ -355,6 +357,31 @@ export function ListingForm({ existing }) {
   const [categoryId, setCategoryId] = useState(existing ? String(existing.categoryId) : '');
   const [listingType, setListingType] = useState(existing?.listingType ?? 'FIXED_PRICE');
   const category = useResource(categoryId ? listingsApi.category : emptyCategory, categoryId);
+  const isBook = category.data?.slug === 'books' && category.data.attributes.some(({ code }) => code === 'isbn');
+  const [manual, setManual] = useState({ ...existing?.attributes, title: existing?.title });
+  const [metadata, setMetadata] = useState({});
+  const original = Number(categoryId) === existing?.categoryId ? existing.attributes : undefined;
+
+  function editable(code) {
+    return {
+      value: manual[code] ?? metadata[code] ?? '',
+      onChange: (event) => setManual({ ...manual, [code]: event.target.value }),
+    };
+  }
+
+  function applyBookDetails(details) {
+    setMetadata(details);
+    // A seller may deliberately clear a saved field to request a new suggestion.
+    setManual((current) => {
+      const next = { ...current };
+      for (const [code, value] of Object.entries(details)) {
+        if (value != null && typeof next[code] === 'string' && !next[code].trim()) {
+          delete next[code];
+        }
+      }
+      return next;
+    });
+  }
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [photos, setPhotos] = useState(() => (existing?.imageUrls ?? []).map((url, index) => ({
@@ -430,6 +457,9 @@ export function ListingForm({ existing }) {
           <label htmlFor="listing-category">Categorie</label>
           <select id="listing-category" name="categoryId" value={categoryId} onChange={(event) => {
             setCategoryId(event.target.value);
+            const previous = Number(event.target.value) === existing?.categoryId ? existing.attributes : undefined;
+            setManual({ ...previous, title: manual.title });
+            setMetadata({});
             setFailure(null);
           }} required>
             <option value="">Alege categoria</option>
@@ -443,7 +473,8 @@ export function ListingForm({ existing }) {
             <option value="AUCTION">Licitație</option>
           </select>
         </div>}
-        <Field label="Titlu" name="title" maxLength={200} required defaultValue={existing?.title} />
+        {isBook && <BookLookup initialIsbn={original?.isbn} onResult={applyBookDetails} />}
+        <Field label="Titlu" name="title" maxLength={200} required {...editable('title')} />
         <div className="field">
           <label htmlFor="listing-description">Descriere</label>
           <textarea id="listing-description" name="description" rows={5} maxLength={10000} required defaultValue={existing?.description} />
@@ -462,8 +493,17 @@ export function ListingForm({ existing }) {
         </fieldset>}
         {categoryId && <Resource result={category}>{({ attributes }) => attributes.length > 0 && <fieldset key={categoryId}>
           <legend>Detalii pentru categoria aleasă</legend>
-          {attributes.map((definition) => <AttributeField key={definition.code} definition={definition}
-            value={Number(categoryId) === existing?.categoryId ? existing.attributes?.[definition.code] : undefined} />)}
+          {attributes.map((definition) => {
+            const { code, required } = definition;
+            if (isBook && code === 'isbn') return null;
+            if (isBook && Object.hasOwn(bookFields, code)) {
+              const { label, max } = bookFields[code];
+              return <Field key={code} label={label} name={`attributes.${code}`} required={required}
+                {...(max ? { type: 'number', min: 1, step: 1, max } : { maxLength: 1000 })} {...editable(code)} />;
+            }
+            return <AttributeField key={code} definition={definition}
+              value={original?.[code]} />;
+          })}
         </fieldset>}</Resource>}
         <ListingPhotos photos={photos} onChange={(next) => { setPhotos(next); setPhotosChanged(true); }} />
         {failure && <div className="notice error" role="alert">

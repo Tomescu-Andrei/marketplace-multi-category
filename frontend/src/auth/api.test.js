@@ -19,6 +19,15 @@ it('sends listing JSON and photos in cover order with a fresh CSRF token', async
   expect(options.body.getAll('images')).toEqual([cover, second]);
 });
 
+it('looks up books with a same-origin GET and no mutation token', async () => {
+  const fetch = vi.fn().mockResolvedValue(response(200, { title: 'Solenoid' }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(listingsApi.lookupBook('9789735050597')).resolves.toEqual({ title: 'Solenoid' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('/api/v1/products/books/9789735050597',
+    expect.objectContaining({ credentials: 'same-origin' }));
+});
+
 describe('session API', () => {
   it('renews the CSRF token for login and for the next logout mutation', async () => {
     const fetch = vi.fn()

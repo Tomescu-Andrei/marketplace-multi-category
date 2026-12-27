@@ -203,6 +203,14 @@ public class ListingService {
             if (isbn != null && !isbn.isNull()) result.put("isbn",
                     TextNode.valueOf(Isbn.normalize(isbn.asText()).orElseThrow(() ->
                             new InvalidListingException("attributes.isbn", "ISBN invalid"))));
+            for (String code : List.of("publication_year", "page_count")) {
+                var number = result.get(code);
+                int max = code.equals("publication_year") ? 9999 : Integer.MAX_VALUE;
+                if (number != null && !number.isNull() && (!number.isIntegralNumber() || !number.canConvertToInt()
+                        || number.intValue() < 1 || number.intValue() > max)) {
+                    throw new InvalidListingException("attributes." + code, "Introdu un număr întreg între 1 și " + max + ".");
+                }
+            }
             var condition = result.get("book_condition");
             if (condition != null && !condition.isNull() && !BookValuationService.CONDITIONS.contains(condition.asText()))
                 throw new InvalidListingException("attributes.book_condition", "Unknown book condition");

@@ -11,7 +11,7 @@ vi.mock('./auth/api.js', async (original) => ({
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
   listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
-    create: vi.fn(), update: vi.fn(), remove: vi.fn() },
+    create: vi.fn(), update: vi.fn(), remove: vi.fn(), lookupBook: vi.fn() },
 }));
 const account = { id: 2, username: 'ana.demo', email: 'seller@example.test', displayName: 'Ana', createdAt: '2026-11-01T10:00:00Z' };
 const mount = (path = '/login') => render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
@@ -123,8 +123,13 @@ describe('listing screens', () => {
     { code: 'year', name: 'Year', dataType: 'NUMBER', required: false },
     { code: 'packaging', name: 'Original packaging', dataType: 'BOOLEAN', required: false },
   ] };
-  const books = { id: 2, name: 'Books', attributes: [
-    { code: 'author', name: 'Author', dataType: 'TEXT', required: true },
+  const books = { id: 2, name: 'Books', slug: 'books', attributes: [
+    { code: 'author', name: 'Autor', dataType: 'TEXT', required: true },
+    { code: 'isbn', name: 'ISBN', dataType: 'TEXT' },
+    { code: 'publisher', name: 'Editură', dataType: 'TEXT' },
+    { code: 'publication_year', name: 'Anul publicării', dataType: 'NUMBER' },
+    { code: 'language', name: 'Limba', dataType: 'TEXT' },
+    { code: 'page_count', name: 'Număr de pagini', dataType: 'NUMBER' },
   ] };
   const listing = { id: 5, categoryId: 1, title: 'Laptop', description: 'În stare bună', listingType: 'FIXED_PRICE',
     price: 1250.5, currency: 'RON', attributes: { brand: 'Lenovo', year: 2022, packaging: false } };
@@ -217,6 +222,95 @@ describe('listing screens', () => {
     expect(listingsApi.remove).toHaveBeenCalledWith(listing.id);
   });
 
+  const book = { isbn: '9789735050597', title: 'Solenoid', author: 'Mircea Cărtărescu',
+    publisher: 'Humanitas', publicationYear: 2015, language: 'Română', pageCount: 840 };
+
+  async function startBook() {
+    authApi.me.mockResolvedValue(account);
+    mount('/anunturi/nou');
+    fireEvent.change(await screen.findByLabelText('Categorie'), { target: { value: '2' } });
+    fireEvent.change(await screen.findByLabelText('ISBN'), { target: { value: '978-973-50-5059-7' } });
+    return screen.getByRole('button', { name: 'Caută cartea' });
+  }
+
+  it('fills only empty fields and publishes editable metadata as typed attributes', async () => {
+    listingsApi.lookupBook.mockResolvedValue(book);
+    listingsApi.find.mockResolvedValue({ ...listing, title: 'Solenoid cu autograf', categoryId: 2,
+      attributes: { author: book.author, isbn: book.isbn } });
+    const lookup = await startBook();
+    fireEvent.change(screen.getByLabelText('Titlu'), { target: { value: 'Solenoid cu autograf' } });
+    fireEvent.click(lookup);
+    expect(await screen.findByDisplayValue('Mircea Cărtărescu')).toBeVisible();
+    expect(listingsApi.lookupBook).toHaveBeenCalledWith(book.isbn, expect.anything());
+    expect(screen.getByLabelText('Titlu')).toHaveValue('Solenoid cu autograf');
+    fireEvent.change(screen.getByLabelText('Număr de pagini'), { target: { value: '842' } });
+    fireEvent.change(screen.getByLabelText('Descriere'), { target: { value: 'Stare bună' } });
+    fireEvent.change(screen.getByLabelText('Preț (RON)'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publică anunțul' }));
+    expect(await screen.findByRole('heading', { name: 'Solenoid cu autograf' })).toBeVisible();
+    expect(listingsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Solenoid cu autograf', attributes: {
+        isbn: '978-973-50-5059-7', author: book.author, publisher: 'Humanitas',
+        publication_year: 2015, language: 'Română', page_count: 842,
+      },
+    }));
+  });
+
+  it('fills the title on Enter and discards suggestions on category change', async () => {
+    listingsApi.lookupBook.mockResolvedValue(book);
+    await startBook();
+    fireEvent.keyDown(screen.getByLabelText('ISBN'), { key: 'Enter' });
+    expect(await screen.findByDisplayValue('Solenoid')).toBeVisible();
+    expect(listingsApi.create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Categorie'), { target: { value: '1' } });
+    expect(await screen.findByLabelText('Brand')).toBeVisible();
+    expect(screen.queryByLabelText('ISBN')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Titlu')).toHaveValue('');
+  });
+
+  it('keeps the form usable during an outage and rejects malformed codes locally', async () => {
+    listingsApi.lookupBook.mockRejectedValue(new ApiError(503, 'BOOK_LOOKUP_UNAVAILABLE'));
+    const lookup = await startBook();
+    fireEvent.click(lookup);
+    expect(await screen.findByText(/Căutarea nu este disponibilă/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('ISBN'), { target: { value: '123' } });
+    fireEvent.click(lookup);
+    expect(screen.getByText(/Verifică ISBN-ul/)).toBeVisible();
+    expect(listingsApi.lookupBook).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Autor')).toBeEnabled();
+  });
+
+  it('keeps saved book fields and removes only suggestions when the ISBN changes', async () => {
+    authApi.me.mockResolvedValue(account);
+    listingsApi.find.mockResolvedValue({ ...listing, sellerId: account.id, categoryId: 2, title: 'Titlu salvat',
+      attributes: { isbn: book.isbn, author: 'Autor salvat' } });
+    listingsApi.lookupBook.mockResolvedValue(book);
+    mount('/anunturi/5/editeaza');
+    fireEvent.click(await screen.findByRole('button', { name: 'Caută cartea' }));
+    expect(await screen.findByDisplayValue('Humanitas')).toBeVisible();
+    expect(screen.getByLabelText('Titlu')).toHaveValue('Titlu salvat');
+    expect(screen.getByLabelText('Autor')).toHaveValue('Autor salvat');
+    fireEvent.change(screen.getByLabelText('Limba'), { target: { value: 'Engleză' } });
+    fireEvent.change(screen.getByLabelText('ISBN'), { target: { value: '' } });
+    expect(screen.getByLabelText('Limba')).toHaveValue('Engleză');
+    expect(screen.getByLabelText('Editură')).toHaveValue('');
+  });
+
+  it('ignores a late response and allows manual completion when a book is missing', async () => {
+    let finish;
+    listingsApi.lookupBook.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND'));
+    const lookup = await startBook();
+    fireEvent.click(lookup);
+    fireEvent.change(screen.getByLabelText('ISBN'), { target: { value: '9789735091958' } });
+    await act(async () => finish(book));
+    expect(screen.getByLabelText('Titlu')).toHaveValue('');
+    fireEvent.click(lookup);
+    expect(await screen.findByText(/Ediția nu a fost găsită/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Autor'), { target: { value: book.author } });
+    expect(screen.getByLabelText('Autor')).toHaveValue(book.author);
+  });
+
   it('returns to publishing after login and sends only the selected category attributes with their types', async () => {
     authApi.login.mockResolvedValue(account);
     const user = userEvent.setup();
@@ -227,7 +321,7 @@ describe('listing screens', () => {
 
     const category = await screen.findByLabelText('Categorie');
     await user.selectOptions(category, '2');
-    await user.type(await screen.findByLabelText('Author'), 'Valoare veche');
+    await user.type(await screen.findByLabelText('Autor'), 'Valoare veche');
     await user.selectOptions(category, '1');
     await user.type(await screen.findByLabelText('Brand'), 'Lenovo');
     await user.type(screen.getByLabelText('Year'), '2022');

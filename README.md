@@ -42,7 +42,43 @@ NumPy and the [pinned CSV](https://huggingface.co/datasets/Santhoshwar2204/lapto
 The [experiment report](research/laptop-experiment.json) includes the source checksum,
 exclusions and results on held-out configurations.
 
-## Run everything in Docker
+## Book details from Open Library
+
+Sign in, create or edit a listing under **Books**, enter an ISBN-10 or ISBN-13
+(for example `978-973-50-5059-7`) and select **Caută cartea** or press Enter.
+Check the suggested title, author, publisher, publication year, language and
+page count against your copy. You can edit any suggestion. The form preserves
+saved and manually entered values. Clear a field and search again to refill it.
+Changing the ISBN clears unedited suggestions. Enter the condition, description,
+price or auction terms and any photos yourself.
+
+The authenticated `GET /api/v1/products/books/{isbn}` normalizes the ISBN to
+ISBN-13 and checks the edition identifiers returned by the
+[Open Library Search API](https://openlibrary.org/dev/docs/api/search).
+The author comes from the work. The title and other edition-specific fields
+come from the matching edition. A second request to the
+[edition endpoint](https://openlibrary.org/dev/docs/api/books) supplies the page
+count when available. Missing fields are null. A failed page count request
+leaves the other suggestions available.
+
+- A successful response contains `isbn`, `title`, `author`, `publisher`,
+  `publicationYear`, `language` and `pageCount`.
+- Invalid checksums return 400, unauthenticated requests 401, missing editions
+  404 and unavailable or rate-limited lookups 503. Some Romanian editions are
+  absent. You can always publish manually with a valid ISBN or leave it blank.
+- Listing writes never call Open Library. Migration V12 adds the optional
+  `publisher`, `publication_year`, `language` and `page_count` attributes to
+  the existing category. Local price comparisons still use ISBN and condition.
+
+No API key is needed. For regular use set `OPEN_LIBRARY_CONTACT` to a contact
+email in the backend environment or Compose `.env`. It is sent in the
+User-Agent per the [usage guidelines](https://openlibrary.org/developers/api).
+Each backend instance limits outbound calls to one per second, with a two-second
+connection timeout and a three-second read timeout per call. The in-memory
+cache holds up to 500 ISBNs for one hour per match or five minutes per miss.
+Coordinate rate limits across instances before scaling out.
+
+## Console estimates
 
 Game console listings support fixed prices and auctions. Select **Console de jocuri**
 when publishing, enter the edition, condition, controller count and packaging, then
@@ -57,6 +93,8 @@ evaluated on completed sales.
 Guide sources (7 December 2026): [PS5](https://www.pricecharting.com/console/playstation-5?genre-name=systems),
 [Xbox](https://www.pricecharting.com/search-products?q=console&type=prices) and
 [Switch](https://www.pricecharting.com/console/nintendo-switch?genre-name=systems).
+
+## Run everything in Docker
 
 Requirements: Docker Desktop with Linux containers and Compose v2. No host Java,
 Maven or Python is needed. From the repository root:
