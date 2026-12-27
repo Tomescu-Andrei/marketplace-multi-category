@@ -3,6 +3,7 @@ package com.marketplace.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.marketplace.dto.CreateListingRequest;
+import com.marketplace.dto.CategoryDetailsResponse;
 import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
 import com.marketplace.dto.ListingType;
@@ -154,13 +155,17 @@ public class ListingService {
                 || request.reservePrice() != null || request.minimumIncrement() != null) {
             throw new InvalidListingException("listingType", "Auction terms can only be used with an AUCTION listing.");
         }
+        var attributes = request.attributes() == null ? Map.<String, JsonNode>of() : request.attributes();
+        return validateDetails(categoryService.findById(request.categoryId()), request.currency(), attributes);
+    }
+
+    static Map<String, JsonNode> validateDetails(CategoryDetailsResponse category, String currency,
+                                                 Map<String, JsonNode> attributes) {
         try {
-            Currency.getInstance(request.currency());
+            Currency.getInstance(currency);
         } catch (IllegalArgumentException exception) {
             throw new InvalidListingException("currency", "Currency must be a supported ISO 4217 code");
         }
-        var category = categoryService.findById(request.categoryId());
-        Map<String, JsonNode> attributes = request.attributes() == null ? Map.of() : request.attributes();
         Set<String> allowedCodes = category.attributes().stream().map(attribute -> attribute.code()).collect(Collectors.toSet());
         for (String code : attributes.keySet()) {
             if (!allowedCodes.contains(code)) {
@@ -189,6 +194,9 @@ public class ListingService {
                 throw new InvalidListingException("attributes." + definition.code(), "Invalid value for " + definition.code() + "; expected " + definition.dataType());
             }
         }
+        if (allowedCodes.contains("part_condition")) {
+            return validatePcPart(attributes);
+        }
         if ("books".equals(category.slug())) {
             var result = new HashMap<>(attributes);
             var isbn = result.get("isbn");
@@ -201,6 +209,48 @@ public class ListingService {
             return result;
         }
         return attributes;
+    }
+
+    private static Map<String, JsonNode> validatePcPart(Map<String, JsonNode> attributes) {
+        var result = new HashMap<>(attributes);
+        attributes.forEach((code, value) -> {
+            if (value.isTextual()) {
+                String label = value.textValue().strip();
+                if (label.length() > 100) {
+                    throw new InvalidListingException("attributes." + code, "Introdu cel mult 100 de caractere.");
+                }
+                result.put(code, TextNode.valueOf(label));
+                return;
+            }
+            int max = switch (code) {
+                case "screen_inches" -> 200;
+                case "width_px", "height_px" -> 32768;
+                case "refresh_hz" -> 2000;
+                case "modules" -> 64;
+                case "module_gb" -> 2048;
+                case "speed_mts" -> 50000;
+                case "core_count" -> 512;
+                case "base_clock_ghz" -> 15;
+                case "tdp_w" -> 1000;
+                case "memory_slots" -> 64;
+                case "max_memory_gb" -> 65536;
+                case "capacity_gb" -> 262144;
+                default -> throw new InvalidListingException("attributes." + code, "Specificație necunoscută.");
+            };
+            double number = value.doubleValue();
+            double min = code.equals("base_clock_ghz") ? 0.1 : 1;
+            if (!Double.isFinite(number) || number < min || number > max) {
+                String lowerBound = min == 1 ? "1" : "0,1";
+                throw new InvalidListingException("attributes." + code, "Introdu o valoare între " + lowerBound + " și " + max + ".");
+            }
+            if (!code.equals("screen_inches") && !code.equals("base_clock_ghz") && !value.isIntegralNumber()) {
+                throw new InvalidListingException("attributes." + code, "Introdu un număr întreg.");
+            }
+        });
+        if (!Set.of("Nouă", "Ca nouă", "Bună", "Uzată", "Defectă").contains(result.get("part_condition").asText())) {
+            throw new InvalidListingException("attributes.part_condition", "Starea componentei nu este validă.");
+        }
+        return result;
     }
 
     private List<ListingImage> readImages(List<MultipartFile> photos) {

@@ -118,7 +118,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(9);
+        assertThat(flyway.info().applied()).hasSize(11);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -175,7 +175,7 @@ class MarketplaceApplicationTests {
     @Test
     void categoriesContainTheirAttributeDefinitions() throws Exception {
         mvc.perform(get("/api/v1/categories"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(9))
                 .andExpect(jsonPath("$[0].slug").value("electronics"));
         mvc.perform(get("/api/v1/categories/1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.attributes.length()").value(3))
