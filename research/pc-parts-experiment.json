@@ -1,0 +1,166 @@
+{
+  "revision": "c52a04ca9465c83997ed335f7767b09a2005dd26",
+  "numpy": "2.4.2",
+  "sklearn": "1.8.0",
+  "graphics-cards": {
+    "sha256": "bb0d199e880d02d512f312132d68dbe70b4bf7079bbc18b850b1f40513874575",
+    "source_rows": 6636,
+    "excluded_rows": 5361,
+    "train_rows": 1009,
+    "test_rows": 231,
+    "unsupported_test_rows": 35,
+    "held_out_groups": 132,
+    "test": {
+      "mae": 133.0328783955829,
+      "rmse": 238.0096375948247,
+      "r2": 0.8507525166312513
+    },
+    "baseline": {
+      "mae": 391.4149350649351,
+      "rmse": 644.7277052361983,
+      "r2": -0.0951424081022525
+    },
+    "parity_input": {
+      "brand": "Sapphire",
+      "gpu_model": "RX 9060 XT 16 GB"
+    },
+    "parity_expected": 421.14924926872396
+  },
+  "monitors": {
+    "sha256": "57a6cdb4c1798e47160cb44596c7303e9817daecaa9ffe6a0f31072da75d8042",
+    "source_rows": 5074,
+    "excluded_rows": 3799,
+    "train_rows": 1039,
+    "test_rows": 235,
+    "unsupported_test_rows": 1,
+    "held_out_groups": 154,
+    "test": {
+      "mae": 151.32130492972814,
+      "rmse": 321.09659308005956,
+      "r2": 0.47131447122292636
+    },
+    "baseline": {
+      "mae": 247.57123404255321,
+      "rmse": 464.9912211150255,
+      "r2": -0.10870379747780956
+    },
+    "parity_input": {
+      "brand": "KOORUI",
+      "screen_inches": 24,
+      "width_px": 1920,
+      "height_px": 1080,
+      "refresh_hz": 165,
+      "panel_type": "IPS"
+    },
+    "parity_expected": 154.77623030118477
+  },
+  "ram": {
+    "sha256": "2c70f628bebd31bb47ef5b46b39de52c41a417b17dfcc0c63991b2d27310de63",
+    "source_rows": 13553,
+    "excluded_rows": 10646,
+    "train_rows": 2367,
+    "test_rows": 540,
+    "unsupported_test_rows": 0,
+    "held_out_groups": 195,
+    "test": {
+      "mae": 50.11514394112324,
+      "rmse": 105.55572989662073,
+      "r2": 0.8870023882823374
+    },
+    "baseline": {
+      "mae": 136.5001851851852,
+      "rmse": 327.21331579409014,
+      "r2": -0.08584434947593023
+    },
+    "parity_input": {
+      "brand": "G.Skill",
+      "ddr_type": "DDR5",
+      "speed_mts": 6000,
+      "modules": 2,
+      "module_gb": 16
+    },
+    "parity_expected": 131.1728027815881
+  },
+  "processors": {
+    "sha256": "1e3fd9ba6bf11fca4217675d67ed5edd0d60cc6cb2604418c443cf474fe58c1c",
+    "source_rows": 1413,
+    "excluded_rows": 866,
+    "train_rows": 434,
+    "test_rows": 112,
+    "unsupported_test_rows": 1,
+    "held_out_groups": 81,
+    "test": {
+      "mae": 129.97435211084414,
+      "rmse": 236.13390156984516,
+      "r2": 0.2716313283688121
+    },
+    "baseline": {
+      "mae": 169.55776785714286,
+      "rmse": 294.30529857099805,
+      "r2": -0.13143793078717225
+    },
+    "parity_input": {
+      "brand": "AMD",
+      "microarchitecture": "Zen 4",
+      "core_count": 8,
+      "base_clock_ghz": 4.2,
+      "tdp_w": 120
+    },
+    "parity_expected": 290.5144623575916
+  },
+  "motherboards": {
+    "sha256": "7bf4ecb66756c40234ccc1f6e2e43ca477dea7ef3f6e5c92d9b432d5776c6a1b",
+    "source_rows": 4973,
+    "excluded_rows": 4111,
+    "train_rows": 660,
+    "test_rows": 195,
+    "unsupported_test_rows": 7,
+    "held_out_groups": 72,
+    "test": {
+      "mae": 73.42481224046672,
+      "rmse": 113.75398244553635,
+      "r2": 0.5096430882608821
+    },
+    "baseline": {
+      "mae": 108.21907692307693,
+      "rmse": 165.29409960151912,
+      "r2": -0.035365724203964666
+    },
+    "parity_input": {
+      "brand": "Asus",
+      "socket": "AM4",
+      "chipset": "B550",
+      "board_format": "Micro ATX",
+      "memory_slots": 4,
+      "max_memory_gb": 128
+    },
+    "parity_expected": 177.99717224593374
+  },
+  "ssds": {
+    "sha256": "0634f9c8157d649cf4e6a67ffcaa69ae22695f7a0befb1c60fdfffe921845d3b",
+    "source_rows": 6461,
+    "excluded_rows": 5063,
+    "train_rows": 1112,
+    "test_rows": 286,
+    "unsupported_test_rows": 0,
+    "held_out_groups": 152,
+    "test": {
+      "mae": 110.3937208221487,
+      "rmse": 388.9108452649973,
+      "r2": 0.3864713315938585
+    },
+    "baseline": {
+      "mae": 177.76146853146852,
+      "rmse": 513.1782566971035,
+      "r2": -0.06824592966974041
+    },
+    "parity_input": {
+      "brand": "Crucial",
+      "capacity_gb": 2000,
+      "drive_interface": "M.2 PCIe 4.0 X4",
+      "drive_format": "M.2-2280"
+    },
+    "parity_expected": 190.38402768099334,
+    "excluded_non_ssd_rows": 1784
+  }
+}
