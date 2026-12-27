@@ -26,6 +26,30 @@ public class ActivityController {
         this.service = service;
     }
 
+    @GetMapping("/history")
+    public List<ListingResponse> history(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
+                                         @RequestParam(defaultValue = "0") @Min(0) int offset) {
+        return service.history(limit, offset);
+    }
+
+    @PutMapping("/history/{listingId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remember(@PathVariable @Positive long listingId) {
+        service.remember(listingId);
+    }
+
+    @DeleteMapping("/history/{listingId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forget(@PathVariable @Positive long listingId) {
+        service.forget(listingId);
+    }
+
+    @DeleteMapping("/history")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearHistory() {
+        service.forget(null);
+    }
+
     @GetMapping("/favorites")
     public List<ListingResponse> favorites(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
                                            @RequestParam(defaultValue = "0") @Min(0) int offset) {

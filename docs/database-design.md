@@ -66,8 +66,9 @@ through ordinary foreign keys on JSON keys. The service rejects unknown codes,
 missing required values and mismatched JSON scalar types before persistence.
 Direct SQL writes bypass those checks. Generic database checks still require a
 JSON object. Attribute inheritance from parent categories is not implemented;
-only the selected category's definitions apply. Richer validation, attribute
-filtering/indexes and schema evolution can be introduced when required.
+only the selected category's definitions apply. Catalog filters use bound JSONB
+keys validated against those definitions and guard numeric casts with
+`jsonb_typeof`. V15 adds a partial category and recency index for active listings.
 
 TEXT values must be nonblank and at most 1000 characters. NUMBER values must be
 JSON numbers (limited to 100 characters); BOOLEAN values must be JSON booleans.
@@ -87,6 +88,12 @@ the authenticated seller in a single Spring transaction before inserting a listi
 V14 stores favorites as unique user and listing pairs. Removing a listing also
 removes its bookmarks. The catalog checks the current user's favorites in one
 batch for the visible page. Public listing responses stay independent of the viewer.
+
+V15 stores each user's last view of each listing in `view_history`. Visits
+take a lock on the user row, upsert the timestamp and keep only the newest
+100 rows in one transaction. Reopening a listing moves it to the front.
+Deleting a listing or account cascades to its history entries. Recommendations
+use only public listing content and do not read this table.
 
 Personal auctions come from the seller ID and bids grouped by listing for the
 current user. Each inbox entry references the triggering bid and its recipient.

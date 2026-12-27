@@ -119,7 +119,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(14);
+        assertThat(flyway.info().applied()).hasSize(15);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -413,6 +413,50 @@ class MarketplaceApplicationTests {
         mvc.perform(get("/api/v1/listings/999999999/similar")).andExpect(status().isNotFound());
     }
 
+    @Test
+    void newestVisitEvictsOnlyTheOldestOfOneHundredPreviousViews() throws Exception {
+        long newest = publishTestListing(VALID_LISTING);
+        dsl.execute("""
+                with copies as (
+                    insert into listings (seller_id, category_id, title, description, listing_type, price, currency, attributes)
+                    select seller_id, category_id, 'Copy ' || n, description, listing_type, price, currency, attributes
+                    from listings cross join generate_series(1, 100) n where id = ?
+                    returning id, seller_id, title
+                )
+                insert into view_history (user_id, listing_id, viewed_at)
+                select seller_id, id, now() - substring(title from 6)::int * interval '1 minute' from copies
+                """, newest);
+        mvc.perform(put("/api/v1/history/" + newest).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/history?limit=100")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(100)).andExpect(jsonPath("$[0].id").value(newest))
+                .andExpect(jsonPath("$[99].title").value("Copy 99"));
+        mvc.perform(get("/api/v1/history?offset=100")).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void recordsRecentViewsPrivatelyAndSupportsIndividualAndBulkRemoval() throws Exception {
+        String path = "/api/v1/history";
+        String viewer = newBidder();
+        long first = publishTestListing(VALID_LISTING);
+        long second = publishTestListing(VALID_LISTING);
+        mvc.perform(get("/api/v1/listings/" + first).with(user(viewer))).andExpect(status().isOk());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(path + "/" + first).with(user(viewer))).andExpect(status().isForbidden());
+        for (long id : List.of(first, second, first)) {
+            mvc.perform(put(path + "/" + id).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        }
+        mvc.perform(get(path)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(delete(path).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(first)).andExpect(jsonPath("$[1].id").value(second));
+        mvc.perform(delete(path + "/" + first).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(delete(path).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/v1/listings/" + second)).andExpect(status().isOk());
+        mvc.perform(put(path + "/999999999").with(csrf())).andExpect(status().isNotFound());
+    }
+
     private long publishTestListing(String json) throws Exception {
         var result = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(json)).andExpect(status().isCreated()).andReturn();
@@ -695,7 +739,7 @@ class MarketplaceApplicationTests {
 
     @ParameterizedTest
     @WithAnonymousUser
-    @ValueSource(strings = {"/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
+    @ValueSource(strings = {"/api/v1/history", "/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
             "/api/v1/notifications", "/api/v1/notifications/unread-count"})
     void personalActivityRequiresLogin(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());

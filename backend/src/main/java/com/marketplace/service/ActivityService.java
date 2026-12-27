@@ -28,6 +28,22 @@ public class ActivityService {
         this.notifications = notifications;
     }
 
+    public List<ListingResponse> history(int limit, int offset) {
+        return listings.history(currentUser.requireUser().id(), limit, offset);
+    }
+
+    @Transactional
+    public void remember(long listingId) {
+        long userId = currentUser.requireUser().id();
+        if (!listings.lockForActivity(listingId)) throw new ResourceNotFoundException("Listing not found");
+        listings.remember(userId, listingId, 100);
+    }
+
+    @Transactional
+    public void forget(Long listingId) {
+        listings.forget(currentUser.requireUser().id(), listingId);
+    }
+
     public List<ListingResponse> favorites(int limit, int offset) {
         return listings.favorites(currentUser.requireUser().id(), limit, offset);
     }
@@ -39,7 +55,7 @@ public class ActivityService {
     @Transactional
     public void saveFavorite(long listingId) {
         long userId = currentUser.requireUser().id();
-        if (!listings.lockForFavorite(listingId)) throw new ResourceNotFoundException("Listing not found");
+        if (!listings.lockForActivity(listingId)) throw new ResourceNotFoundException("Listing not found");
         listings.saveFavorite(userId, listingId);
     }
 

@@ -27,6 +27,8 @@ import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static com.marketplace.jooq.Tables.FAVORITES;
+import static com.marketplace.jooq.Tables.VIEW_HISTORY;
+import static com.marketplace.jooq.Tables.USERS;
 import static com.marketplace.jooq.Tables.LISTING_IMAGES;
 import static com.marketplace.jooq.Tables.AUCTIONS;
 import static org.jooq.impl.DSL.noCondition;
@@ -118,7 +120,34 @@ public class ListingRepository {
                 .fetch(FAVORITES.LISTING_ID);
     }
 
-    public boolean lockForFavorite(long listingId) {
+    public List<ListingResponse> history(long userId, int limit, int offset) {
+        var rows = dsl.select(LISTINGS.fields()).from(VIEW_HISTORY)
+                .join(LISTINGS).on(LISTINGS.ID.eq(VIEW_HISTORY.LISTING_ID))
+                .where(VIEW_HISTORY.USER_ID.eq(userId))
+                .orderBy(VIEW_HISTORY.VIEWED_AT.desc(), VIEW_HISTORY.LISTING_ID.desc())
+                .limit(limit).offset(offset).fetchInto(LISTINGS);
+        return withDetails(rows);
+    }
+
+    public void remember(long userId, long listingId, int capacity) {
+        // Serialize simultaneous visits in different tabs for the same account.
+        dsl.select(USERS.ID).from(USERS).where(USERS.ID.eq(userId)).forUpdate().fetchSingle();
+        dsl.insertInto(VIEW_HISTORY).set(VIEW_HISTORY.USER_ID, userId).set(VIEW_HISTORY.LISTING_ID, listingId)
+                .onConflict(VIEW_HISTORY.USER_ID, VIEW_HISTORY.LISTING_ID).doUpdate()
+                .set(VIEW_HISTORY.VIEWED_AT, DSL.excluded(VIEW_HISTORY.VIEWED_AT)).execute();
+        var older = dsl.select(VIEW_HISTORY.LISTING_ID).from(VIEW_HISTORY).where(VIEW_HISTORY.USER_ID.eq(userId))
+                .orderBy(VIEW_HISTORY.VIEWED_AT.desc(), VIEW_HISTORY.LISTING_ID.desc()).offset(capacity);
+        dsl.deleteFrom(VIEW_HISTORY).where(VIEW_HISTORY.USER_ID.eq(userId)
+                .and(VIEW_HISTORY.LISTING_ID.in(older))).execute();
+    }
+
+    public void forget(long userId, Long listingId) {
+        var condition = VIEW_HISTORY.USER_ID.eq(userId);
+        if (listingId != null) condition = condition.and(VIEW_HISTORY.LISTING_ID.eq(listingId));
+        dsl.deleteFrom(VIEW_HISTORY).where(condition).execute();
+    }
+
+    public boolean lockForActivity(long listingId) {
         return dsl.select(LISTINGS.ID).from(LISTINGS).where(LISTINGS.ID.eq(listingId))
                 .forShare().fetchOptional().isPresent();
     }
