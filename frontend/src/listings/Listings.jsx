@@ -217,6 +217,39 @@ function AuctionPanel({ listing }) {
     return () => { active = false; socket?.close(); };
   }, [listing.id]);
 
+  const status = auction?.status;
+  const transitionAt = status === 'SCHEDULED' ? auction.startsAt : status === 'OPEN' ? auction.endsAt : null;
+
+  useEffect(() => {
+    const transitionTime = Date.parse(transitionAt);
+    if (!Number.isFinite(transitionTime)) return;
+    const controller = new AbortController();
+    let timer;
+
+    function scheduleCheck() {
+      const remaining = transitionTime - Date.now();
+      // Cap long timers so auctions scheduled weeks ahead still use a safe delay.
+      timer = setTimeout(checkStatus, Math.min(Math.max(1000, remaining), 24 * 60 * 60 * 1000));
+    }
+
+    async function checkStatus() {
+      if (Date.now() >= transitionTime) {
+        try {
+          const details = await auctionApi.get(listing.id, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          if (details.status !== status) {
+            setAuction(details);
+            return;
+          }
+        } catch { /* Retry once the backend is reachable again. */ }
+      }
+      if (!controller.signal.aborted) scheduleCheck();
+    }
+
+    scheduleCheck();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [listing.id, status, transitionAt]);
+
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -242,6 +275,7 @@ function AuctionPanel({ listing }) {
     <dl className="account-details">
       <div><dt>Oferta de pornire</dt><dd>{money(auction.startingPrice)}</dd></div>
       <div><dt>Oferta curentă</dt><dd>{auction.currentPrice == null ? 'Nicio ofertă' : money(auction.currentPrice)}</dd></div>
+      {status === 'SCHEDULED' && <div><dt>Începe la</dt><dd>{new Date(auction.startsAt).toLocaleString('ro-RO')}</dd></div>}
       <div><dt>Se încheie</dt><dd>{new Date(auction.endsAt).toLocaleString('ro-RO')}</dd></div>
       {auction.winnerId && <div><dt>Câștigător (ID cont)</dt><dd>{auction.winnerId}</dd></div>}
     </dl>
@@ -251,6 +285,7 @@ function AuctionPanel({ listing }) {
       <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Se trimite oferta…' : 'Licitează'}</button>
     </form>}
     {auction.status === 'OPEN' && !user && <p><Link className="market-link" to="/login">Autentifică-te</Link> pentru a licita.</p>}
+    {auction.status === 'OPEN' && user?.id === auction.sellerId && <p>Poți urmări ofertele aici. Vânzătorul nu poate licita la propriul anunț.</p>}
     {failure && <p className="notice error" role="alert">{failure}</p>}
     <h3>Istoric oferte</h3>
     {bids.length ? <ol className="auction-bids">{bids.map((bid) => <li key={bid.id}>

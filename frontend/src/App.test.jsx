@@ -4,11 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
-import { ApiError, authApi, listingsApi } from './auth/api.js';
+import { ApiError, auctionApi, authApi, listingsApi } from './auth/api.js';
 
 vi.mock('./auth/api.js', async (original) => ({
   ...await original(),
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
+  auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
   listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
     create: vi.fn(), update: vi.fn(), remove: vi.fn() },
 }));
@@ -143,6 +144,39 @@ describe('listing screens', () => {
     expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
     expect(await screen.findByText('Original packaging')).toBeVisible();
     expect(screen.getByText('Nu')).toBeVisible();
+  });
+
+  it('updates a scheduled auction at its start and end without WebSocket events', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', undefined);
+    try {
+      vi.setSystemTime(new Date('2026-12-08T14:00:00Z'));
+      authApi.me.mockResolvedValue(account);
+      listingsApi.find.mockResolvedValue({ ...listing, listingType: 'AUCTION', price: null });
+      const scheduled = { listingId: listing.id, sellerId: 10, status: 'SCHEDULED',
+        startsAt: '2026-12-08T14:00:10Z', endsAt: '2026-12-08T14:01:00Z', startingPrice: 1 };
+      auctionApi.bids.mockResolvedValue([]);
+      auctionApi.get.mockResolvedValueOnce(scheduled)
+        .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR'))
+        .mockResolvedValueOnce({ ...scheduled, status: 'OPEN' })
+        .mockResolvedValueOnce({ ...scheduled, status: 'ENDED' });
+
+      await act(async () => { mount(`/anunturi/${listing.id}`); });
+      expect(screen.getByText('Începe la')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Licitează' })).not.toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(screen.getByRole('heading', { name: 'Licitație: programată' })).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('button', { name: 'Licitează' })).toBeVisible();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(49_000); });
+      expect(screen.getByRole('heading', { name: 'Licitație: încheiată' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Licitează' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('combines catalog filters in the same request', async () => {

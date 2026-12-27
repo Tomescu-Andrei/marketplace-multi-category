@@ -82,7 +82,7 @@ export const listingsApi = {
 };
 
 export const auctionApi = {
-  get: (id) => request(`/listings/${encodeURIComponent(id)}/auction`),
+  get: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction`, options),
   bids: (id) => request(`/listings/${encodeURIComponent(id)}/auction/bids`),
   create: (id, values) => mutate(`/listings/${encodeURIComponent(id)}/auction`, values),
   bid: (id, amount) => mutate(`/listings/${encodeURIComponent(id)}/auction/bids`, { amount }),
