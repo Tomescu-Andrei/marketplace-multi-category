@@ -1,0 +1,266 @@
+{
+  "graphics-cards": {
+    "importance": {
+      "brand": 12.6773,
+      "gpu_model": 381.9826
+    }
+  },
+  "monitors": {
+    "importance": {
+      "screen_inches": 45.0816,
+      "width_px": 8.8401,
+      "height_px": 16.6395,
+      "refresh_hz": 0.7956,
+      "brand": 23.9466,
+      "panel_type": 31.5401
+    }
+  },
+  "ram": {
+    "validation": {
+      "rows": 2361,
+      "ridge": {
+        "mae": 58.05693692067195,
+        "rmse": 152.9538197671437,
+        "r2": 0.6168876068365443
+      },
+      "candidate": {
+        "mae": 51.78882270998124,
+        "rmse": 119.15233077480426,
+        "r2": 0.7675065988546893
+      }
+    },
+    "importance": {
+      "speed_mts": 24.5905,
+      "modules": 104.3565,
+      "module_gb": 58.6262,
+      "brand": 14.9378,
+      "ddr_type": 6.437
+    },
+    "test": {
+      "rows": 540,
+      "ridge": {
+        "mae": 50.11514394112324,
+        "rmse": 105.55572989662073,
+        "r2": 0.8870023882823374
+      },
+      "candidate": {
+        "mae": 39.96202318596384,
+        "rmse": 92.20487614744623,
+        "r2": 0.9137789284769312
+      }
+    },
+    "reference_input": {
+      "brand": "Corsair",
+      "ddr_type": "DDR5",
+      "speed_mts": 6000,
+      "modules": 2,
+      "module_gb": 16
+    },
+    "parity_example": {
+      "attributes": {
+        "brand": "G.Skill",
+        "ddr_type": "DDR5",
+        "speed_mts": 6000,
+        "modules": 2,
+        "module_gb": 16
+      },
+      "expected": 126.5335521421187
+    },
+    "trained_on": "2026-12-27"
+  },
+  "processors": {
+    "factor": 1.9674772210025446,
+    "validation": {
+      "rows": 429,
+      "ridge": {
+        "mae": 105.03443936568509,
+        "rmse": 207.64208475840672,
+        "r2": 0.4140356304428139
+      },
+      "candidate": {
+        "mae": 96.41090544347968,
+        "rmse": 198.2816129186743,
+        "r2": 0.46567519776602295
+      }
+    },
+    "importance": {
+      "core_count": 69.6283,
+      "base_clock_ghz": 5.086,
+      "tdp_w": 0.4872,
+      "brand": 4.5037,
+      "microarchitecture": 24.9467,
+      "part_model": 46.3194
+    },
+    "parity_example": {
+      "attributes": {
+        "brand": "AMD",
+        "microarchitecture": "Zen 4",
+        "core_count": 8,
+        "base_clock_ghz": 4.2,
+        "tdp_w": 120,
+        "part_model": "Ryzen 7 7800X3D"
+      },
+      "expected": 275.9502410717532
+    },
+    "coverage": 0.7946428571428571,
+    "test": {
+      "rows": 112,
+      "ridge": {
+        "mae": 129.97435211084414,
+        "rmse": 236.13390156984516,
+        "r2": 0.2716313283688121
+      },
+      "candidate": {
+        "mae": 109.14088500073389,
+        "rmse": 205.1091200013888,
+        "r2": 0.45045341342411727
+      }
+    },
+    "trained_on": "2026-12-27"
+  },
+  "motherboards": {
+    "importance": {
+      "memory_slots": 1.8224,
+      "max_memory_gb": 0.0064,
+      "brand": 4.3274,
+      "socket": 5.2056,
+      "chipset": 33.6803,
+      "board_format": 14.2199
+    }
+  },
+  "ssds": {
+    "factor": 1.687325532545284,
+    "validation": {
+      "rows": 1099,
+      "ridge": {
+        "mae": 67.66184988318247,
+        "rmse": 137.72765600652048,
+        "r2": 0.532290828044727
+      },
+      "candidate": {
+        "mae": 59.591713769554545,
+        "rmse": 129.98580010828758,
+        "r2": 0.5833941177615992
+      }
+    },
+    "importance": {
+      "capacity_gb": 82.5833,
+      "brand": 51.5462,
+      "drive_interface": 24.6734,
+      "drive_format": 28.1124,
+      "part_model": 29.5445
+    },
+    "parity_example": {
+      "attributes": {
+        "brand": "Crucial",
+        "capacity_gb": 2000,
+        "drive_interface": "M.2 PCIe 4.0 X4",
+        "drive_format": "M.2-2280",
+        "part_model": "P3 Plus"
+      },
+      "expected": 106.33666752724325
+    },
+    "coverage": 0.8251748251748252,
+    "test": {
+      "rows": 286,
+      "ridge": {
+        "mae": 110.3937208221487,
+        "rmse": 388.9108452649973,
+        "r2": 0.3864713315938585
+      },
+      "candidate": {
+        "mae": 96.09563211216275,
+        "rmse": 387.4034191012016,
+        "r2": 0.3912182128462509
+      }
+    },
+    "trained_on": "2026-12-27"
+  },
+  "hdds": {
+    "importance": {
+      "capacity_gb": 90.6001,
+      "rpm": 16.1275,
+      "brand": -0.1818,
+      "drive_interface": 5.2047,
+      "drive_format": 0.0137
+    },
+    "sha256": "0634f9c8157d649cf4e6a67ffcaa69ae22695f7a0befb1c60fdfffe921845d3b",
+    "source_rows": 6461,
+    "excluded_rows": 5764,
+    "held_out_groups": 50,
+    "train_rows": 557,
+    "test_rows": 139,
+    "unsupported_test_rows": 1,
+    "test": {
+      "mae": 41.46641295539626,
+      "rmse": 76.49215652726957,
+      "r2": 0.6742335064138405
+    },
+    "baseline": {
+      "mae": 92.25597122302158,
+      "rmse": 135.03532106013208,
+      "r2": -0.015236833476803602
+    },
+    "parity_input": {
+      "brand": "Western Digital",
+      "capacity_gb": 2000,
+      "drive_interface": "SATA 6.0 Gb/s",
+      "drive_format": "3.5",
+      "rpm": 7200
+    },
+    "parity_expected": 123.41474303899898,
+    "comparison": {
+      "sha256": "0634f9c8157d649cf4e6a67ffcaa69ae22695f7a0befb1c60fdfffe921845d3b",
+      "validation_rows": 551,
+      "test_rows": 139,
+      "validation": {
+        "Ridge": {
+          "mae": 49.70743208918192,
+          "rmse": 90.45063757105608,
+          "r2": 0.5918884780596096
+        },
+        "RandomForest": {
+          "mae": 50.063977185893705,
+          "rmse": 85.76434575165182,
+          "r2": 0.6330818888957992
+        },
+        "XGBoost": {
+          "mae": 51.031105601288075,
+          "rmse": 87.50001170129431,
+          "r2": 0.6180805173682529
+        },
+        "CatBoost": {
+          "mae": 48.21672743768154,
+          "rmse": 86.59886023180198,
+          "r2": 0.625906688559493
+        }
+      },
+      "selected_by_validation_mae": "CatBoost",
+      "test": {
+        "Ridge": {
+          "mae": 41.46641295539626,
+          "rmse": 76.49215652726957,
+          "r2": 0.6742335064138405
+        },
+        "RandomForest": {
+          "mae": 40.930541533978335,
+          "rmse": 77.1585051440642,
+          "r2": 0.6685330643180268
+        },
+        "XGBoost": {
+          "mae": 40.871612962097714,
+          "rmse": 77.24639818083664,
+          "r2": 0.667777470909078
+        },
+        "CatBoost": {
+          "mae": 42.247816780424934,
+          "rmse": 78.54559011330504,
+          "r2": 0.6565083240589353
+        }
+      },
+      "ridge_factor": 1.649543883469261,
+      "ridge_holdout_coverage": 0.7913669064748201
+    },
+    "trained_on": "2026-12-27"
+  }
+}

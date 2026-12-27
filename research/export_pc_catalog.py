@@ -13,13 +13,15 @@ def build(slug, rows):
     for row in rows:
         if slug == "ssds" and row["type"] != "SSD":
             continue
+        if slug == "hdds" and not (isinstance(row["type"], int) and row["type"] > 0):
+            continue
         if not row["price"] or row["price"] <= 0:
             continue
         specs = features(slug, row)
         if not all(specs.values()):
             continue
         name = " ".join(row["name"].split())
-        if slug in {"ssds", "processors", "motherboards"}:
+        if slug in {"ssds", "hdds", "processors", "motherboards"}:
             specs["part_model"] = name[len(specs["brand"]):].strip()
             if not specs["part_model"]:
                 continue
@@ -31,7 +33,8 @@ def build(slug, rows):
 if __name__ == "__main__":
     catalog = {}
     audit = json.loads((ROOT / "pc-parts-experiment.json").read_text())
-    for slug, source in SOURCES.items():
+    audit["hdds"] = audit["ssds"]
+    for slug, source in {**SOURCES, "hdds": "internal-hard-drive"}.items():
         raw = (Path(sys.argv[1]) / f"{source}.json").read_bytes()
         if hashlib.sha256(raw).hexdigest() != audit[slug]["sha256"]:
             raise ValueError(f"Unexpected data revision for {slug}")

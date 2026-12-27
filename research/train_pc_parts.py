@@ -16,7 +16,7 @@ REVISION = "c52a04ca9465c83997ed335f7767b09a2005dd26"
 SOURCES = {"graphics-cards": "video-card", "monitors": "monitor", "ram": "memory",
            "processors": "cpu", "motherboards": "motherboard", "ssds": "internal-hard-drive"}
 PAIRS = {"processors": ("brand", "microarchitecture"), "motherboards": ("socket", "chipset"),
-         "ssds": ("drive_format", "drive_interface")}
+         "ssds": ("drive_format", "drive_interface"), "hdds": ("drive_format", "drive_interface")}
 
 
 def features(slug, row):
@@ -41,13 +41,15 @@ def features(slug, row):
         attrs.update(socket=row["socket"], chipset=chip.group(1) if chip else None,
                      board_format=row["form_factor"], memory_slots=row["memory_slots"],
                      max_memory_gb=row["max_memory"])
-    elif slug == "ssds":
+    elif slug in {"ssds", "hdds"}:
         for brand in ("Western Digital", "Silicon Power", "SK hynix"):
             if row["name"].lower().startswith(brand.lower() + " "):
                 attrs["brand"] = brand
         # SATA drives can use a numeric inch size instead of an M.2 format string.
         attrs.update(capacity_gb=row["capacity"], drive_interface=row["interface"],
                      drive_format=str(row["form_factor"]) if row["form_factor"] else None)
+        if slug == "hdds":
+            attrs["rpm"] = row["type"]
     else:
         raise ValueError(f"Unknown part category: {slug}")
     return attrs
@@ -57,6 +59,8 @@ def dataset(slug, path):
     raw = path.read_bytes()
     rows = json.loads(raw)
     candidates = [r for r in rows if r["type"] == "SSD"] if slug == "ssds" else rows
+    if slug == "hdds":
+        candidates = [r for r in rows if isinstance(r["type"], int) and r["type"] > 0]
     samples = [(features(slug, r), r["price"]) for r in candidates if r["price"] and r["price"] > 0]
     samples = [(a, p) for a, p in samples if all(a.values())]
     attrs, prices = zip(*samples)
