@@ -11,7 +11,6 @@ import com.marketplace.dto.ListingSort;
 import com.marketplace.dto.RecommendationResponse;
 import com.marketplace.dto.SpecificationFilter;
 import com.marketplace.model.ListingSimilarity;
-import com.marketplace.model.LocalPricing;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.model.Isbn;
@@ -43,9 +42,11 @@ public class ListingService {
     private final CategoryService categoryService;
     private final CurrentUserService currentUser;
     private final AuctionRepository auctions;
+    private final LocalValuationService pricing;
 
     public ListingService(ListingRepository repository, CategoryService categoryService,
-                          CurrentUserService currentUser, AuctionRepository auctions) {
+                          CurrentUserService currentUser, AuctionRepository auctions, LocalValuationService pricing) {
+        this.pricing = pricing;
         this.repository = repository;
         this.categoryService = categoryService;
         this.currentUser = currentUser;
@@ -119,8 +120,8 @@ public class ListingService {
 
     private void recordForecast(ListingResponse listing) {
         var target = new ListingSimilarity.Item(listing.id(), listing.title(), listing.attributes());
-        var sales = repository.sales(listing.categoryId(), listing.listingType(), listing.currency(), listing.sellerId());
-        repository.saveForecast(listing.id(), LocalPricing.predict(target, sales, java.time.OffsetDateTime.now()));
+        var forecast = pricing.evaluate(target, listing.categoryId(), listing.listingType(), listing.currency(), listing.sellerId());
+        repository.saveForecast(listing.id(), forecast.result(), forecast.version(), forecast.inferenceMicros());
     }
 
     @Transactional

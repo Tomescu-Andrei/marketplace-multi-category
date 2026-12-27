@@ -11,5 +11,6 @@ public final class Discovery {
     public record Preview(@NotNull @Valid ValuationPreviewRequest draft, @NotNull ListingType listingType,
                           @NotBlank @Size(max = 200) String title) {}
     public record Estimate(String model, ListingType listingType, String currency, int sellerCount,
-                           BigDecimal amount, BigDecimal currentBid) {}
+                           BigDecimal amount, BigDecimal currentBid, String basis, BigDecimal lowerQuartile,
+                           BigDecimal upperQuartile, java.util.List<String> matchingAttributes) {}
 }

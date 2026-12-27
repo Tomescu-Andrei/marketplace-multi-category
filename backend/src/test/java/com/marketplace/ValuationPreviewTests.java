@@ -24,6 +24,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static com.marketplace.jooq.Tables.CATEGORIES;
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.USERS;
+import static com.marketplace.jooq.Tables.LOCAL_FORECASTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +52,70 @@ class ValuationPreviewTests {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired DSLContext dsl;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void calibratesHddInRonAgainstActualSalesAcrossConfigurations() throws Exception {
+        var disk = draft("hdds");
+        var specs = disk.putObject("attributes").put("brand", "Western Digital").put("part_model", "Blue")
+                .put("part_condition", "Bună").put("capacity_gb", 2000).put("drive_format", "3.5")
+                .put("drive_interface", "SATA 6.0 Gb/s").put("rpm", 5400);
+        for (int i = 0; i < 5; i++) {
+            long seller = dsl.insertInto(USERS).set(USERS.USERNAME, "disks" + i).set(USERS.EMAIL, "disks" + i + "@marketplace.test")
+                    .set(USERS.DISPLAY_NAME, "Test").returning().fetchSingle().getId();
+            long id = publish(disk, 230);
+            dsl.update(LISTINGS).set(LISTINGS.SELLER_ID, seller).set(LISTINGS.STATUS, "SOLD")
+                    .set(LISTINGS.FINAL_PRICE, java.math.BigDecimal.valueOf(200))
+                    .set(LISTINGS.SOLD_AT, java.time.OffsetDateTime.now().minusDays(7))
+                    .where(LISTINGS.ID.eq(id)).execute();
+        }
+        specs.put("part_model", "Caviar Black").put("rpm", 7200);
+        var request = mapper.createObjectNode().put("title", "Test").put("listingType", "FIXED_PRICE");
+        request.set("draft", disk);
+        // 200 RON × exp(log(7200 / 5400) × 0.17192932721639273 / 0.15382959452103767).
+        preview("local", request).andExpect(status().isOk()).andExpect(jsonPath("$.basis").value("CALIBRATED_SALES"))
+                .andExpect(jsonPath("$.amount").value(275.85)).andExpect(jsonPath("$.sellerCount").value(5));
+        long id = publish(disk, 350);
+        var saved = dsl.selectFrom(LOCAL_FORECASTS).where(LOCAL_FORECASTS.LISTING_ID.eq(id)).fetchSingle();
+        assertThat(saved.getModelVersion()).isEqualTo("pc-ron-ratio-v1");
+        assertThat(saved.getPrediction()).isEqualByComparingTo("275.85");
+        specs.put("part_condition", "Uzată");
+        preview("local", request).andExpect(jsonPath("$.amount").doesNotExist());
+        disk.put("currency", "EUR");
+        specs.put("part_condition", "Bună");
+        preview("local", request).andExpect(jsonPath("$.amount").doesNotExist());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void priceInLeiExcludesOtherCurrenciesAndDoesNotPoolSellersAcrossSources() throws Exception {
+        var phone = draft("smartphones");
+        phone.putObject("attributes").put("brand", "Samsung").put("model", "S23")
+                .put("item_condition", "Bună").put("storage_gb", 256);
+        var request = mapper.createObjectNode().put("title", "Test").put("listingType", "FIXED_PRICE");
+        request.set("draft", phone);
+        for (int i = 0; i < 4; i++) {
+            long seller = dsl.insertInto(USERS).set(USERS.USERNAME, "test" + i).set(USERS.EMAIL, "test" + i + "@marketplace.test")
+                    .set(USERS.DISPLAY_NAME, "Test").returning().fetchSingle().getId();
+            long id = publish(phone, i == 0 ? 10000 : 1500);
+            dsl.update(LISTINGS).set(LISTINGS.SELLER_ID, seller).set(LISTINGS.CURRENCY, i == 0 ? "EUR" : "RON")
+                    .where(LISTINGS.ID.eq(id)).execute();
+            if (i == 2) preview("local", request).andExpect(jsonPath("$.basis").value("INSUFFICIENT_DATA"))
+                    .andExpect(jsonPath("$.sellerCount").value(2));
+        }
+        int before = dsl.fetchCount(LOCAL_FORECASTS);
+        preview("local", request).andExpect(status().isOk()).andExpect(jsonPath("$.basis").value("ASKING"))
+                .andExpect(jsonPath("$.amount").value(1500)).andExpect(jsonPath("$.lowerQuartile").value(1500))
+                .andExpect(jsonPath("$.matchingAttributes").isNotEmpty());
+        assertThat(dsl.fetchCount(LOCAL_FORECASTS)).isEqualTo(before);
+        request.put("listingType", "AUCTION");
+        preview("local", request).andExpect(jsonPath("$.amount").doesNotExist());
+        request.put("listingType", "FIXED_PRICE");
+        long mine = publish(phone, 1420);
+        mvc.perform(post("/api/v1/listings/" + mine + "/sold").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"finalPrice\":1400}"))
+                .andExpect(status().isNoContent());
+    }
 
     private ObjectNode draft(String slug) {
         var category = dsl.select(CATEGORIES.ID).from(CATEGORIES)

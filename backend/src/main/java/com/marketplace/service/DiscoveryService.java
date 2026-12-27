@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.OffsetDateTime;
 import java.util.*;
 
 @Service
@@ -23,9 +22,11 @@ public class DiscoveryService {
     private final ListingService listings;
     private final CategoryService categories;
     private final AuctionRepository auctions;
+    private final LocalValuationService pricing;
 
     public DiscoveryService(ListingRepository repository, CurrentUserService current, ListingService listings,
-                            CategoryService categories, AuctionRepository auctions) {
+                            CategoryService categories, AuctionRepository auctions, LocalValuationService pricing) {
+        this.pricing = pricing;
         this.repository = repository;
         this.current = current;
         this.listings = listings;
@@ -91,10 +92,18 @@ public class DiscoveryService {
     }
 
     private Estimate estimate(Item item, long category, ListingType type, String currency, long seller, BigDecimal bid) {
-        var sales = repository.sales(category, type, currency, seller);
-        var result = LocalPricing.predict(item, sales, OffsetDateTime.now());
+        var forecast = pricing.evaluate(item, category, type, currency, seller);
+        var result = forecast.result();
         var amount = result.amount();
         if (bid != null && amount != null) amount = amount.max(bid);
-        return new Estimate(LocalPricing.VERSION, type, currency, result.sellers(), amount, bid);
+        String basis = amount == null ? "INSUFFICIENT_DATA" : switch (forecast.version()) {
+            case LocalPricing.ASKING_VERSION -> "ASKING";
+            case LocalPricing.CALIBRATED_VERSION -> "CALIBRATED_SALES";
+            default -> "SOLD";
+        };
+        var labels = amount == null ? List.<String>of() : categories.findById(category).attributes().stream()
+                .filter(attribute -> result.matches().contains(attribute.code())).map(attribute -> attribute.name()).toList();
+        return new Estimate(forecast.version(), type, currency, result.sellers(), amount, bid, basis,
+                result.lower(), result.upper(), labels);
     }
 }

@@ -117,13 +117,15 @@ public class ListingRepository {
                 .fetch(row -> new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())));
     }
 
-    public void saveForecast(long listingId, LocalPricing.Result forecast) {
+    public void saveForecast(long listingId, LocalPricing.Result forecast, String version, long inferenceMicros) {
         dsl.insertInto(LOCAL_FORECASTS).set(LOCAL_FORECASTS.LISTING_ID, listingId)
-                .set(LOCAL_FORECASTS.MODEL_VERSION, LocalPricing.VERSION)
+                .set(LOCAL_FORECASTS.MODEL_VERSION, version)
+                .set(LOCAL_FORECASTS.INFERENCE_US, inferenceMicros)
                 .set(LOCAL_FORECASTS.SELLER_COUNT, forecast.sellers())
                 .set(LOCAL_FORECASTS.PREDICTION, forecast.amount())
                 .onConflict(LOCAL_FORECASTS.LISTING_ID).doUpdate()
-                .set(LOCAL_FORECASTS.MODEL_VERSION, LocalPricing.VERSION)
+                .set(LOCAL_FORECASTS.MODEL_VERSION, version)
+                .set(LOCAL_FORECASTS.INFERENCE_US, inferenceMicros)
                 .set(LOCAL_FORECASTS.SELLER_COUNT, forecast.sellers())
                 .set(LOCAL_FORECASTS.PREDICTION, forecast.amount())
                 .set(LOCAL_FORECASTS.PREDICTED_AT, OffsetDateTime.now()).execute();
@@ -135,6 +137,17 @@ public class ListingRepository {
                 .where(LISTINGS.CATEGORY_ID.eq(category), LISTINGS.CURRENCY.eq(currency), LISTINGS.LISTING_TYPE.eq(type.name()),
                         LISTINGS.FINAL_PRICE.isNotNull(), LISTINGS.SELLER_ID.ne(excludedSeller))
                 .orderBy(LISTINGS.SOLD_AT.desc(), LISTINGS.ID.desc()).limit(500)
+                .fetch(row -> new LocalPricing.Sale(
+                        new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())),
+                        row.value4(), row.value5(), row.value6()));
+    }
+
+    public List<LocalPricing.Sale> askingPrices(long category, String currency, long excludedSeller) {
+        return dsl.select(LISTINGS.ID, LISTINGS.TITLE, LISTINGS.ATTRIBUTES, LISTINGS.PRICE,
+                        LISTINGS.SELLER_ID, LISTINGS.UPDATED_AT).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(category), LISTINGS.CURRENCY.eq(currency), LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"),
+                        LISTINGS.STATUS.eq("ACTIVE"), LISTINGS.SELLER_ID.ne(excludedSeller))
+                .orderBy(LISTINGS.UPDATED_AT.desc(), LISTINGS.ID.desc()).limit(500)
                 .fetch(row -> new LocalPricing.Sale(
                         new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())),
                         row.value4(), row.value5(), row.value6()));

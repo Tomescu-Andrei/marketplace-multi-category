@@ -64,22 +64,51 @@ A draft can be sent as follows.
 }
 ```
 
-The Java model `local-knn-v1` uses up to 500 prior outcomes in the same
+The Java model `local-knn-v2` uses up to 500 prior outcomes in the same
 category, currency and sale format, excluding the target seller. It requires
 matching declared identifiers and brand when supplied. The minimum cosine
 similarity is 0.45. Neighbors are weighted by squared similarity with half
 weight for every 180 days since sale, 12 months of difference in declared
 age, or two years of difference in product year. Missing comparison ages or
 years receive a factor of 0.7 when the target has that field. Condition
-mismatches receive a factor of 0.55.
+mismatches receive a factor of 0.55. Broken items are kept separate. The model
+checks declared variant fields such as storage and RAM before ranking. When
+available it also weights battery health, warranty and usage differences.
+The same engine runs during preview, publication, editing and on the detail page.
 
 Keep the strongest match per seller, then the best 12 sellers. With fewer than
-three sellers the model abstains. Otherwise, clip the neighbors' prices to
+three sellers the direct comparison abstains. Otherwise, clip the neighbors' prices to
 half through twice the median and exponentiate the weighted mean log price.
 Live auction estimates have the highest public bid as a lower bound. The model
 does not forecast whether the reserve will be met. Fixed-price outcomes are
 self-reported. Winning bids do not establish that payment took place.
 These are experimental estimates with no verified real-world accuracy yet.
+
+The local endpoint identifies the source in `basis`. The selection order is
+
+1. `SOLD` uses direct comparisons against recorded sale amounts.
+2. `CALIBRATED_SALES` uses `pc-ron-ratio-v1` for supported PC hardware priced in
+   RON when direct support is insufficient. Each sale in the last 180 days
+   contributes its amount in lei multiplied by the target catalog prediction
+   divided by that sale's catalog prediction. Both predictions use the same
+   model, so their ratio is dimensionless. Keep ratios from 0.67 through 1.5,
+   matching condition and, when both ages are known, an age difference of up
+   to 12 months. A missing comparison age gets a weight of 0.7. Prefer closer
+   ratios and newer sales (90-day half-life). Require at least five distinct
+   sellers and reject samples with an upper quartile over 1.6 times the lower one.
+3. `ASKING` uses `asking-knn-v2` for fixed-price products. Apply the direct
+   matching rules to up to 500 other active listings ordered by last update.
+   At least three distinct sellers are required independently of the sales sample.
+4. `INSUFFICIENT_DATA` leaves the price null. The count reports the largest
+   qualifying direct sample from a single source. Auctions never use active asks.
+
+The reported quartiles describe the middle half of the sample before clipping,
+including the ratio adjustment where applicable. These are descriptive statistics.
+Matched attributes are shared by a majority of selected neighbors. The form
+flags differences of around 30% from the estimate as a prompt to review details.
+Neither that threshold nor the ratio safeguards have been calibrated on real
+Romanian transactions. Device scores in normalized or unknown units never enter
+this calculation.
 
 ## Prospective evaluation
 

@@ -16,9 +16,9 @@ public final class ListingSimilarity {
 
     public record Item(long id, String title, Map<String, JsonNode> attributes) {}
     public record Match(long id, double score, List<String> attributes) {}
-    public static final List<String> IDENTIFIERS = List.of("isbn", "part_model", "gpu_model", "console_model");
+    public static final List<String> IDENTIFIERS = List.of("isbn", "part_model", "gpu_model", "console_model", "model");
     private static final Set<String> IGNORED = Set.of("age_months", "controller_count", "page_count", "year",
-            "publication_year", "language", "publisher");
+            "publication_year", "language", "publisher", "days_used", "warranty_months", "battery_health");
     private static final Set<String> STOP_WORDS = Set.of("cu", "de", "la", "in", "în", "si", "și", "pe",
             "din", "pentru", "vand", "vând", "nou", "nouă", "stare", "bună", "buna");
 
@@ -63,11 +63,20 @@ public final class ListingSimilarity {
         return 2;
     }
 
+    private static java.util.stream.Stream<String> titleWords(Item item) {
+        return java.util.Arrays.stream(item.title().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
+                .filter(token -> token.length() > 1 && !STOP_WORDS.contains(token));
+    }
+
+    static boolean sharesTitleWord(Item target, Item candidate) {
+        var brand = target.attributes().get("brand");
+        var words = titleWords(target).filter(word -> brand == null || !brand.asText().equalsIgnoreCase(word)).toList();
+        return titleWords(candidate).anyMatch(words::contains);
+    }
+
     private static Map<String, Double> features(Item item) {
         Map<String, Double> vector = new HashMap<>();
-        for (String token : item.title().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
-            if (token.length() >= 2 && !STOP_WORDS.contains(token)) vector.put(token, 1.0);
-        }
+        titleWords(item).forEach(token -> vector.put(token, 1.0));
         item.attributes().forEach((code, value) -> {
             if (value == null || value.isNull() || value.isBoolean() || code.endsWith("_condition") || IGNORED.contains(code)) return;
             String normalized = value.isNumber() ? value.decimalValue().stripTrailingZeros().toString()
