@@ -919,6 +919,73 @@ class MarketplaceApplicationTests {
         mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$").isEmpty());
     }
 
+    @Test
+    void automaticBidsRespectPrivateLimitsEarlierTiesAndOneExtensionPerAction() throws Exception {
+        long id = createAuctionListing();
+        var first = newBidder();
+        var second = newBidder();
+        String path = "/api/v1/listings/" + id + "/auction";
+        mvc.perform(put(path + "/limit").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":200}")).andExpect(status().isConflict());
+        setLimit(id, first, 190);
+        mvc.perform(get(path)).andExpect(jsonPath("$.currentPrice").value(100)).andExpect(jsonPath("$.maximum").doesNotExist());
+        mvc.perform(get(path + "/limit").with(user(second))).andExpect(jsonPath("$.maximum").doesNotExist());
+        mvc.perform(get(path + "/limit").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
+                .andExpect(status().isUnauthorized());
+        var end = java.time.OffsetDateTime.now().plusSeconds(25);
+        dsl.update(AUCTIONS).set(AUCTIONS.ENDS_AT, end).where(AUCTIONS.LISTING_ID.eq(id)).execute();
+        setLimit(id, first, 200);
+        mvc.perform(get(path)).andExpect(jsonPath("$.extensions").value(0)).andExpect(jsonPath("$.currentPrice").value(100));
+        sendBid(id, second, 120);
+        mvc.perform(get(path)).andExpect(jsonPath("$.extensions").value(1)).andExpect(jsonPath("$.currentPrice").value(130));
+        assertThat(dsl.select(AUCTIONS.ENDS_AT).from(AUCTIONS).where(AUCTIONS.LISTING_ID.eq(id)).fetchSingle().value1()
+                .toEpochSecond()).isEqualTo(end.plusSeconds(60).toEpochSecond());
+        setLimit(id, second, 200);
+        long firstId = dsl.select(USERS.ID).from(USERS).where(USERS.EMAIL.eq(first)).fetchSingle().value1();
+        mvc.perform(get(path)).andExpect(jsonPath("$.currentPrice").value(200)).andExpect(jsonPath("$.highestBidderId").value(firstId));
+        dsl.update(AUCTIONS).set(AUCTIONS.ENDS_AT, end).set(AUCTIONS.EXTENSIONS, 10).where(AUCTIONS.LISTING_ID.eq(id)).execute();
+        setLimit(id, second, 350);
+        mvc.perform(get(path)).andExpect(jsonPath("$.extensions").value(10)).andExpect(jsonPath("$.currentPrice").value(210));
+        mvc.perform(get(path + "/limit").with(user(second))).andExpect(jsonPath("$.maximum").value(350));
+        mvc.perform(put(path + "/limit").with(user(second)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":300}")).andExpect(status().isConflict());
+        closeAuction(id);
+        assertThat(dsl.select(LISTINGS.FINAL_PRICE).from(LISTINGS).where(LISTINGS.ID.eq(id)).fetchSingle().value1())
+                .isEqualByComparingTo("210");
+        mvc.perform(post("/api/v1/listings/" + id + "/messages").with(user(second)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"Livrare?\"}")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void largeSellerIdCannotBidAndCompetingCeilingsSettleAtTheMinimumRequiredPrice() throws Exception {
+        var seller = "large-" + java.util.UUID.randomUUID() + "@example.test";
+        dsl.insertInto(USERS).set(USERS.ID, 420042L).set(USERS.USERNAME, "seller420042")
+                .set(USERS.EMAIL, seller).set(USERS.DISPLAY_NAME, "Seller").execute();
+        var response = mvc.perform(post("/api/v1/listings").with(user(seller)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(auctionListingBody(100, null, 10)))
+                .andExpect(status().isCreated()).andReturn();
+        long id = objectMapper.readTree(response.getResponse().getContentAsByteArray()).get("id").asLong();
+        var path = "/api/v1/listings/" + id + "/auction";
+        mvc.perform(put(path + "/limit").with(user(seller)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":200}")).andExpect(status().isConflict());
+        var first = newBidder();
+        var second = newBidder();
+        setLimit(id, first, 205);
+        setLimit(id, second, 180);
+        mvc.perform(get(path)).andExpect(jsonPath("$.currentPrice").value(190));
+        setLimit(id, second, 280);
+        mvc.perform(get(path)).andExpect(jsonPath("$.currentPrice").value(215));
+        mvc.perform(get(path + "/bids")).andExpect(jsonPath("$[*].amount")
+                .value(org.hamcrest.Matchers.contains(215.0, 190.0, 100.0)));
+        mvc.perform(get("/api/v1/notifications").with(user(first))).andExpect(jsonPath("$[0].type").value("OUTBID"));
+    }
+
+    private void setLimit(long id, String bidder, int maximum) throws Exception {
+        mvc.perform(put("/api/v1/listings/" + id + "/auction/limit").with(user(bidder)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + maximum + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.maximum").value(maximum));
+    }
+
     private String newBidder() {
         String name = "buyer_" + java.util.UUID.randomUUID().toString().substring(0, 12);
         String email = name + "@example.test";

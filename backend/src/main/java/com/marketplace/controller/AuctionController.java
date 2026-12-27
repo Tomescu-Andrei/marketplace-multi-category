@@ -2,6 +2,7 @@ package com.marketplace.controller;
 
 import com.marketplace.dto.AuctionResponse;
 import com.marketplace.dto.BidResponse;
+import com.marketplace.dto.BidLimit;
 import com.marketplace.dto.CreateAuctionRequest;
 import com.marketplace.dto.PlaceBidRequest;
 import com.marketplace.service.AuctionService;
@@ -39,4 +40,14 @@ public class AuctionController {
     @PostMapping("/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(@PathVariable @Positive long listingId) { service.cancel(listingId); }
+
+    @GetMapping("/limit")
+    public BidLimit limit(@PathVariable @Positive long listingId) {
+        return service.limit(listingId);
+    }
+
+    @PutMapping("/limit")
+    public BidLimit raiseLimit(@PathVariable @Positive long listingId, @RequestBody @Valid PlaceBidRequest request) {
+        return service.raiseLimit(listingId, request.amount());
+    }
 }

@@ -14,6 +14,7 @@ import java.util.Optional;
 
 import static com.marketplace.jooq.Tables.AUCTIONS;
 import static com.marketplace.jooq.Tables.BIDS;
+import static com.marketplace.jooq.Tables.BID_LIMITS;
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static org.jooq.impl.DSL.*;
 
@@ -40,8 +41,8 @@ public class AuctionRepository {
         var selling = AUCTIONS.SELLER_ID.eq(userId);
         var filter = switch (role) {
             case SELLER -> selling;
-            case BIDDER -> myBid.isNotNull();
-            case ALL -> selling.or(myBid.isNotNull());
+            case BIDDER -> myBid.isNotNull().or(BID_LIMITS.MAXIMUM.isNotNull());
+            case ALL -> selling.or(myBid.isNotNull()).or(BID_LIMITS.MAXIMUM.isNotNull());
         };
         var bidCount = field(selectCount().from(BIDS).where(BIDS.LISTING_ID.eq(AUCTIONS.LISTING_ID)));
         var active = AUCTIONS.STATUS.in("OPEN", "SCHEDULED");
@@ -50,6 +51,7 @@ public class AuctionRepository {
                         AUCTIONS.CURRENT_PRICE, myBid, bidCount, AUCTIONS.WINNER_ID)
                 .from(AUCTIONS).join(LISTINGS).on(LISTINGS.ID.eq(AUCTIONS.LISTING_ID))
                 .leftJoin(mine).on(mine.field(BIDS.LISTING_ID).eq(AUCTIONS.LISTING_ID))
+                .leftJoin(BID_LIMITS).on(BID_LIMITS.LISTING_ID.eq(AUCTIONS.LISTING_ID).and(BID_LIMITS.BIDDER_ID.eq(userId)))
                 .where(filter)
                 .orderBy(when(active, AUCTIONS.ENDS_AT).asc().nullsLast(), AUCTIONS.ENDS_AT.desc(), AUCTIONS.LISTING_ID.desc())
                 .limit(limit).offset(offset)
@@ -78,9 +80,23 @@ public class AuctionRepository {
                 .where(AUCTIONS.LISTING_ID.eq(listingId)).execute();
     }
 
-    public void setCurrentPrice(long listingId, BigDecimal price) {
+    public BigDecimal maximum(long listingId, long bidderId) {
+        return dsl.select(BID_LIMITS.MAXIMUM).from(BID_LIMITS)
+                .where(BID_LIMITS.LISTING_ID.eq(listingId), BID_LIMITS.BIDDER_ID.eq(bidderId))
+                .fetchOne(BID_LIMITS.MAXIMUM);
+    }
+
+    public void saveLimit(long listingId, long bidderId, BigDecimal maximum) {
+        dsl.insertInto(BID_LIMITS).set(BID_LIMITS.LISTING_ID, listingId).set(BID_LIMITS.BIDDER_ID, bidderId)
+                .set(BID_LIMITS.MAXIMUM, maximum).onConflict(BID_LIMITS.LISTING_ID, BID_LIMITS.BIDDER_ID)
+                .doUpdate().set(BID_LIMITS.MAXIMUM, maximum).execute();
+    }
+
+    public void accept(AuctionsRecord row, BigDecimal price, boolean extend) {
         dsl.update(AUCTIONS).set(AUCTIONS.CURRENT_PRICE, price)
-                .where(AUCTIONS.LISTING_ID.eq(listingId)).execute();
+                .set(AUCTIONS.ENDS_AT, extend ? row.getEndsAt().plusSeconds(60) : row.getEndsAt())
+                .set(AUCTIONS.EXTENSIONS, row.getExtensions() + (extend ? 1 : 0))
+                .where(AUCTIONS.LISTING_ID.eq(row.getListingId())).execute();
     }
 
     public Optional<BidResponse> latestBid(long listingId) {
@@ -92,14 +108,14 @@ public class AuctionRepository {
 
     public List<BidResponse> listBids(long listingId) {
         return dsl.selectFrom(BIDS).where(BIDS.LISTING_ID.eq(listingId))
-                .orderBy(BIDS.CREATED_AT.desc(), BIDS.ID.desc())
+                .orderBy(BIDS.ID.desc())
                 .fetch(row -> new BidResponse(row.getId(), row.getListingId(), row.getBidderId(),
                         row.getAmount(), row.getCreatedAt()));
     }
 
     public BidResponse createBid(long listingId, long bidderId, BigDecimal amount) {
         return dsl.insertInto(BIDS).set(BIDS.LISTING_ID, listingId).set(BIDS.BIDDER_ID, bidderId)
-                .set(BIDS.AMOUNT, amount).returning()
+                .set(BIDS.AMOUNT, amount).set(BIDS.CREATED_AT, OffsetDateTime.now()).returning()
                 .fetchOne(row -> new BidResponse(row.getId(), row.getListingId(), row.getBidderId(),
                         row.getAmount(), row.getCreatedAt()));
     }
@@ -120,6 +136,6 @@ public class AuctionRepository {
     private AuctionResponse toResponse(AuctionsRecord row, Optional<BidResponse> latest) {
         return new AuctionResponse(row.getListingId(), row.getSellerId(), row.getStartsAt(), row.getEndsAt(),
                 row.getStartingPrice(), row.getMinimumIncrement(), row.getCurrentPrice(),
-                row.getStatus(), row.getWinnerId(), latest.map(BidResponse::bidderId).orElse(null));
+                row.getStatus(), row.getWinnerId(), latest.map(BidResponse::bidderId).orElse(null), row.getExtensions());
     }
 }

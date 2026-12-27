@@ -2,6 +2,7 @@ package com.marketplace.service;
 
 import com.marketplace.dto.AuctionResponse;
 import com.marketplace.dto.BidResponse;
+import com.marketplace.dto.BidLimit;
 import com.marketplace.dto.CreateAuctionRequest;
 import com.marketplace.exception.AuctionConflictException;
 import com.marketplace.exception.InvalidAuctionException;
@@ -41,7 +42,7 @@ public class AuctionService {
 
     @Transactional
     public AuctionResponse create(long listingId, CreateAuctionRequest request) {
-        var sellerId = currentUser.requireUser().id();
+        long sellerId = currentUser.requireUser().id();
         var listing = listings.findById(listingId).orElseThrow(() -> missingAuction());
         if (listing.sellerId() != sellerId) throw missingAuction();
         if (listing.listingType() != com.marketplace.dto.ListingType.AUCTION || !"ACTIVE".equals(listing.status())) {
@@ -79,7 +80,23 @@ public class AuctionService {
 
     @Transactional
     public BidResponse placeBid(long listingId, BigDecimal amount) {
-        var bidderId = currentUser.requireUser().id();
+        return compete(listingId, amount, false);
+    }
+
+    public BidLimit limit(long listingId) {
+        long userId = currentUser.requireUser().id();
+        if (!auctions.exists(listingId)) throw missingAuction();
+        return new BidLimit(auctions.maximum(listingId, userId));
+    }
+
+    @Transactional
+    public BidLimit raiseLimit(long listingId, BigDecimal amount) {
+        compete(listingId, amount, true);
+        return new BidLimit(amount);
+    }
+
+    private BidResponse compete(long listingId, BigDecimal amount, boolean automatic) {
+        long bidderId = currentUser.requireUser().id();
         var auction = auctions.lockByListingId(listingId).orElseThrow(this::missingAuction);
         var now = OffsetDateTime.now(ZoneOffset.UTC);
         transitionIfDue(auction, now);
@@ -93,10 +110,39 @@ public class AuctionService {
         if (amount.compareTo(minimum) < 0) {
             throw new AuctionConflictException("Bid must be at least " + minimum.toPlainString() + ".");
         }
-        var bid = auctions.createBid(listingId, bidderId, amount);
-        auctions.setCurrentPrice(listingId, amount);
-        latest.filter(previous -> previous.bidderId() != bidderId)
-                .ifPresent(previous -> notifications.add(previous.bidderId(), bid.id(), "OUTBID"));
+        boolean leading = latest.isPresent() && latest.get().bidderId() == bidderId;
+        if (automatic) {
+            var old = auctions.maximum(listingId, bidderId);
+            if (old != null && amount.compareTo(old) <= 0) {
+                throw new AuctionConflictException("The private limit can only increase.");
+            }
+            auctions.saveLimit(listingId, bidderId, amount);
+            // Raising an uncontested limit must never move the price or deadline.
+            if (leading) return latest.orElseThrow();
+        }
+
+        long leader = bidderId;
+        var price = automatic ? minimum : amount;
+        if (latest.isPresent() && !leading) {
+            var incumbent = latest.get();
+            var ceiling = auctions.maximum(listingId, incumbent.bidderId());
+            if (ceiling != null && ceiling.compareTo(incumbent.amount()) > 0) {
+                if (ceiling.compareTo(amount) >= 0) {
+                    // The incumbent has priority on an exact tie. Publish only actual prices.
+                    leader = incumbent.bidderId();
+                    price = ceiling.min(amount.add(minimumIncrement));
+                    if (!automatic && amount.compareTo(price) < 0) auctions.createBid(listingId, bidderId, amount);
+                } else if (automatic) {
+                    price = amount.min(ceiling.add(minimumIncrement));
+                }
+            }
+        }
+        var bid = auctions.createBid(listingId, leader, price);
+        boolean extend = auction.getExtensions() < 10 && !auction.getEndsAt().isAfter(now.plusSeconds(30));
+        auctions.accept(auction, price, extend);
+        if (latest.isPresent() && !leading) {
+            notifications.add(leader == bidderId ? latest.get().bidderId() : bidderId, bid.id(), "OUTBID");
+        }
         var refreshed = auctions.findByListingId(listingId).orElseThrow(this::missingAuction);
         publishAfterCommit(listingId, "bid", refreshed, bid);
         return bid;
@@ -104,7 +150,7 @@ public class AuctionService {
 
     @Transactional
     public void cancel(long listingId) {
-        var sellerId = currentUser.requireUser().id();
+        long sellerId = currentUser.requireUser().id();
         var auction = auctions.lockByListingId(listingId).orElseThrow(this::missingAuction);
         if (auction.getSellerId() != sellerId) throw missingAuction();
         if (!"SCHEDULED".equals(auction.getStatus()) || !auction.getStartsAt().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {

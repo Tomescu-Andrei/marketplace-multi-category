@@ -14,9 +14,32 @@ next worker tick. At the end, the highest bid wins if it meets the reserve price
 Without a qualifying bid the auction ends without a winner. The associated listing
 then becomes `SOLD` or `CLOSED`. Payments and post-sale fulfillment are outside M3.
 
-Each accepted bid must be at least the starting price, or the current highest bid
-plus the minimum increment. Sellers cannot bid on their own listing. Updates and
+Each submitted offer must meet the starting price or raise the current price
+by at least the configured increment. Sellers cannot bid on their own listing. Updates and
 deletion of auction listings are blocked after publication.
+
+## Automatic bidding and extensions
+
+The auction row lock serializes manual offers, changes to private limits and
+the end-of-auction check. The first automatic offer pays the opening price.
+An automatic challenger pays at most one increment above the incumbent's
+ceiling, capped at its own maximum. Equal limits favor the incumbent. A
+manual offer commits its full amount. If the incumbent can match or beat it,
+the final counteroffer is capped at the incumbent's maximum. A private limit
+alone never satisfies the reserve. Only the public price at close counts.
+
+The leader can increase a limit without changing price or deadline. Limits
+cannot be lowered or withdrawn. Only the current leader's remaining ceiling
+can affect a later bid because every displaced bidder has already been matched
+or exceeded. A losing automatic challenger may have no public bids, but still
+appears in personal auctions and receives an outbid notification.
+
+An accepted price change in the last 30 seconds extends the deadline by 60
+seconds, at most ten times. An automatic counteroffer counts as part of that
+same action. The WebSocket broadcasts the new deadline and extension count
+after commit. The step chart follows public prices in acceptance order.
+The slider inspects individual points. The participant count covers people
+with public bids. No private limit field appears in public responses or events.
 
 ## REST endpoints
 
@@ -30,6 +53,8 @@ The browser client fetches the token automatically. For Swagger, first call
 | GET | `/api/v1/listings/{id}/auction` | Read state, prices, current leader and winner |
 | GET | `/api/v1/listings/{id}/auction/bids` | Read bid history |
 | POST | `/api/v1/listings/{id}/auction/bids` | Place a bid (`{"amount": 125.00}`) |
+| GET | `/api/v1/listings/{id}/auction/limit` | Read the signed-in bidder's own maximum |
+| PUT | `/api/v1/listings/{id}/auction/limit` | Set or increase the private maximum (`{"amount": 250.00}`) |
 | POST | `/api/v1/listings/{id}/auction/cancel` | Cancel a scheduled auction as its seller |
 
 Example listing payload:

@@ -24,7 +24,7 @@ class AuctionSocketHubTests {
         var repository = mock(AuctionRepository.class);
         var session = mock(WebSocketSession.class);
         var auction = new AuctionResponse(42, 3, OffsetDateTime.now(), OffsetDateTime.now().plusHours(1),
-                new java.math.BigDecimal("100.00"), new java.math.BigDecimal("5.00"), null, "OPEN", null, null);
+                new java.math.BigDecimal("100.00"), new java.math.BigDecimal("5.00"), null, "OPEN", null, null, 0);
         when(repository.findByListingId(42)).thenReturn(Optional.of(auction));
         when(session.getUri()).thenReturn(URI.create("ws://localhost/ws/auctions/42"));
         when(session.isOpen()).thenReturn(true);
