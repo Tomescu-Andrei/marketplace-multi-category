@@ -369,6 +369,57 @@ class MarketplaceApplicationTests {
     }
 
     @Test
+    void filtersTypedSpecificationsBeforePagination() throws Exception {
+        long id = publishTestListing(VALID_LISTING);
+        publishTestListing(VALID_LISTING.replace("2022", "2017"));
+        publishTestListing(VALID_LISTING.replace("false", "true"));
+        publishTestListing(VALID_LISTING.replace("Lenovo", "Acer"));
+        mvc.perform(get("/api/v1/listings?categoryId=1&spec.brand=NoVo&minSpec.year=2022&maxSpec.year=2022"
+                + "&spec.original_packaging=false&q=laptop&minPrice=20&sort=PRICE_ASC&limit=1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get("/api/v1/listings?categoryId=1&spec.year=2022&spec.original_packaging=true"))
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/v1/listings?categoryId=1&spec.brand=Len_vo"))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spec.brand=X", "categoryId=1&spec.author=X", "categoryId=1&minSpec.brand=3",
+            "categoryId=1&minSpec.year=2025&maxSpec.year=2019", "categoryId=1&spec.year=bad",
+            "categoryId=1&spec.original_packaging=no", "categoryId=1&spec.brand=A&spec.brand=B"})
+    void rejectsUnsupportedFilters(String query) throws Exception {
+        mvc.perform(get("/api/v1/listings?" + query)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_LISTING"));
+    }
+
+    @Test
+    void ranksRelatedActiveListingsByContentAndNormalizesIsbnSearch() throws Exception {
+        String book = """
+                {"categoryId":2,"title":"Solenoid","description":"Carte","listingType":"FIXED_PRICE",
+                 "price":35,"currency":"RON","attributes":{"isbn":"9789735050597","author":"Mircea Cărtărescu"}}
+                """;
+        long source = publishTestListing(book);
+        long match = publishTestListing(book.replace("Solenoid", "Solenoid Humanitas"));
+        long other = publishTestListing(book.replace("Solenoid", "Altă carte").replace("\"isbn\":\"9789735050597\",", ""));
+        long closed = publishTestListing(book);
+        dsl.update(LISTINGS).set(LISTINGS.STATUS, "CLOSED").where(LISTINGS.ID.eq(closed)).execute();
+        publishTestListing(VALID_LISTING.replace("Used laptop", "Solenoid"));
+        mvc.perform(get("/api/v1/listings/" + source + "/similar")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[0].listing.id").value(match))
+                .andExpect(jsonPath("$[0].matchingAttributes[0]").value("isbn"))
+                .andExpect(jsonPath("$[1].listing.id").value(other));
+        mvc.perform(get("/api/v1/listings?categoryId=2&spec.isbn=9735050595"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get("/api/v1/listings/999999999/similar")).andExpect(status().isNotFound());
+    }
+
+    private long publishTestListing(String json) throws Exception {
+        var result = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json)).andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray()).get("id").asLong();
+    }
+
+    @Test
     void categoriesContainTheirAttributeDefinitions() throws Exception {
         mvc.perform(get("/api/v1/categories"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(9))

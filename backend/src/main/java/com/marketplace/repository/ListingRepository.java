@@ -9,6 +9,9 @@ import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
 import com.marketplace.dto.ListingType;
 import com.marketplace.dto.ListingSort;
+import com.marketplace.dto.SpecificationFilter;
+import com.marketplace.model.ListingSimilarity;
+import org.jooq.impl.DSL;
 import com.marketplace.jooq.tables.records.ListingsRecord;
 import org.jooq.DSLContext;
 import org.jooq.Condition;
@@ -39,8 +42,25 @@ public class ListingRepository {
     }
 
     public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
-                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort) {
+                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort,
+                                        List<SpecificationFilter> specifications) {
         Condition filter = noCondition();
+        for (var spec : specifications) {
+            var value = DSL.field("{0} ->> {1}", String.class, LISTINGS.ATTRIBUTES, DSL.val(spec.code()));
+            if (spec.text() != null) {
+                var match = spec.code().endsWith("_condition") || spec.code().equals("isbn")
+                        ? value.equalIgnoreCase(spec.text()) : value.containsIgnoreCase(spec.text());
+                filter = filter.and(match);
+            } else if (spec.flag() != null) {
+                filter = filter.and(value.eq(spec.flag().toString()));
+            } else {
+                // Guard the cast even if PostgreSQL evaluates this before the category condition.
+                var number = DSL.field("case when jsonb_typeof({0} -> {1}) = 'number' then ({0} ->> {1})::numeric end",
+                        BigDecimal.class, LISTINGS.ATTRIBUTES, DSL.val(spec.code()));
+                if (spec.minimum() != null) filter = filter.and(number.ge(spec.minimum()));
+                if (spec.maximum() != null) filter = filter.and(number.le(spec.maximum()));
+            }
+        }
         if (categoryId != null) filter = filter.and(LISTINGS.CATEGORY_ID.eq(categoryId));
         if (title != null && !title.isBlank()) filter = filter.and(LISTINGS.TITLE.containsIgnoreCase(title.strip()));
         if (minPrice != null) filter = filter.and(LISTINGS.PRICE.ge(minPrice));
@@ -55,6 +75,28 @@ public class ListingRepository {
             case PRICE_DESC -> List.of(LISTINGS.PRICE.desc(), LISTINGS.ID.desc());
         };
         return findAll(limit, offset, filter, order);
+    }
+
+    public List<ListingSimilarity.Item> candidates(ListingResponse source, int limit) {
+        Condition sameIdentifier = DSL.falseCondition();
+        for (String code : ListingSimilarity.IDENTIFIERS) {
+            var value = source.attributes().get(code);
+            if (value != null && value.isTextual()) {
+                var stored = DSL.field("{0} ->> {1}", String.class, LISTINGS.ATTRIBUTES, DSL.val(code));
+                sameIdentifier = sameIdentifier.or(stored.equalIgnoreCase(value.asText()));
+            }
+        }
+        return dsl.select(LISTINGS.ID, LISTINGS.TITLE, LISTINGS.ATTRIBUTES).from(LISTINGS)
+                .where(LISTINGS.ID.ne(source.id()), LISTINGS.CATEGORY_ID.eq(source.categoryId()),
+                        LISTINGS.STATUS.eq("ACTIVE"))
+                .orderBy(DSL.when(sameIdentifier, 1).otherwise(0).desc(), LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc())
+                .limit(limit).fetch(row -> new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())));
+    }
+
+    public Map<Long, ListingResponse> activeByIds(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var rows = dsl.selectFrom(LISTINGS).where(LISTINGS.ID.in(ids), LISTINGS.STATUS.eq("ACTIVE")).fetch();
+        return withDetails(rows).stream().collect(java.util.stream.Collectors.toMap(ListingResponse::id, row -> row));
     }
 
     public List<ListingResponse> findBySeller(long sellerId, int limit, int offset) {
@@ -232,15 +274,18 @@ public class ListingRepository {
                 .fetch(LISTING_IMAGES.POSITION);
     }
 
-    private ListingResponse toResponse(ListingsRecord row, List<Integer> positions, BigDecimal auctionStartingPrice) {
+    private Map<String, JsonNode> attributes(JSONB stored) {
         try {
-            Map<String, JsonNode> attributes = objectMapper.readValue(row.getAttributes().data(), new TypeReference<>() {});
-            return new ListingResponse(row.getId(), row.getSellerId(), row.getCategoryId(), row.getTitle(),
-                    row.getDescription(), ListingType.valueOf(row.getListingType()), row.getPrice(), auctionStartingPrice, row.getCurrency(),
-                    row.getStatus(), attributes, row.getCreatedAt(), row.getUpdatedAt(),
-                    positions.stream().map(position -> "/api/v1/listings/" + row.getId() + "/images/" + position).toList());
+            return objectMapper.readValue(stored.data(), new TypeReference<>() {});
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Could not read listing attributes", exception);
         }
+    }
+
+    private ListingResponse toResponse(ListingsRecord row, List<Integer> positions, BigDecimal auctionStartingPrice) {
+        return new ListingResponse(row.getId(), row.getSellerId(), row.getCategoryId(), row.getTitle(),
+                row.getDescription(), ListingType.valueOf(row.getListingType()), row.getPrice(), auctionStartingPrice, row.getCurrency(),
+                row.getStatus(), attributes(row.getAttributes()), row.getCreatedAt(), row.getUpdatedAt(),
+                positions.stream().map(position -> "/api/v1/listings/" + row.getId() + "/images/" + position).toList());
     }
 }

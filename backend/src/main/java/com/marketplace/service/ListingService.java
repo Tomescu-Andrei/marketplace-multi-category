@@ -8,6 +8,9 @@ import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
 import com.marketplace.dto.ListingType;
 import com.marketplace.dto.ListingSort;
+import com.marketplace.dto.RecommendationResponse;
+import com.marketplace.dto.SpecificationFilter;
+import com.marketplace.model.ListingSimilarity;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.model.Isbn;
@@ -49,11 +52,26 @@ public class ListingService {
     }
 
     public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
-                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort) {
+                                        BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort,
+                                        Map<String, List<String>> parameters) {
         if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
             throw new InvalidListingException("maxPrice", "Prețul maxim trebuie să fie cel puțin egal cu prețul minim.");
         }
-        return repository.search(limit, offset, categoryId, title, minPrice, maxPrice, sort);
+        List<SpecificationFilter> filters = List.of();
+        if (parameters.keySet().stream().anyMatch(SpecificationFilters::isFilter)) {
+            if (categoryId == null) throw new InvalidListingException("categoryId", "Alege o categorie pentru specificații.");
+            filters = SpecificationFilters.parse(categoryService.findById(categoryId), parameters);
+        }
+        return repository.search(limit, offset, categoryId, title, minPrice, maxPrice, sort, filters);
+    }
+
+    public List<RecommendationResponse> similar(long id, int limit) {
+        var source = findById(id);
+        var matches = ListingSimilarity.rank(new ListingSimilarity.Item(id, source.title(), source.attributes()),
+                repository.candidates(source, 500), limit);
+        var listings = repository.activeByIds(matches.stream().map(ListingSimilarity.Match::id).toList());
+        return matches.stream().filter(match -> listings.containsKey(match.id()))
+                .map(match -> new RecommendationResponse(listings.get(match.id()), match.attributes())).toList();
     }
 
     public List<ListingResponse> findMine(int limit, int offset) {

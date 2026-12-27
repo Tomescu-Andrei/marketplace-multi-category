@@ -3,6 +3,8 @@ package com.marketplace.controller;
 import com.marketplace.dto.CreateListingRequest;
 import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingSort;
+import com.marketplace.dto.RecommendationResponse;
+import org.springframework.util.MultiValueMap;
 import com.marketplace.service.ListingService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -39,15 +41,25 @@ public class ListingController {
     }
 
     @GetMapping
-    @Operation(summary = "Search listings", description = "Title search is case insensitive. Price bounds and price sorting apply to listings with a price in RON.")
+    @Operation(summary = "Search listings", description = "Price filters use RON. With categoryId use spec.CODE for text, boolean or exact numbers, "
+            + "minSpec.CODE and maxSpec.CODE for inclusive numeric ranges. Example: ?categoryId=1&spec.brand=Lenovo&minSpec.year=2020")
     public List<ListingResponse> findAll(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
                                          @RequestParam(defaultValue = "0") @Min(0) int offset,
                                          @RequestParam(required = false) @Positive Long categoryId,
                                          @RequestParam(required = false) @Size(max = 200) String q,
                                          @RequestParam(required = false) @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal minPrice,
                                          @RequestParam(required = false) @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal maxPrice,
-                                         @RequestParam(defaultValue = "NEWEST") ListingSort sort) {
-        return service.search(limit, offset, categoryId, q, minPrice, maxPrice, sort);
+                                         @RequestParam(defaultValue = "NEWEST") ListingSort sort,
+                                         @io.swagger.v3.oas.annotations.Parameter(hidden = true)
+                                         @RequestParam MultiValueMap<String, String> parameters) {
+        return service.search(limit, offset, categoryId, q, minPrice, maxPrice, sort, parameters);
+    }
+
+    @GetMapping("/{id}/similar")
+    @Operation(summary = "Find similar active listings by title and category specifications")
+    public List<RecommendationResponse> similar(@PathVariable @Positive long id,
+            @RequestParam(defaultValue = "4") @Min(1) @Max(12) int limit) {
+        return service.similar(id, limit);
     }
 
     @GetMapping("/mine")
