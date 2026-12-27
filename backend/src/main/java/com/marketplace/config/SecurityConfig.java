@@ -76,7 +76,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/*/auction/limit").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/categories/**", "/api/v1/listings/**", "/api/v1/sellers/*",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/home", "/api/v1/categories/**", "/api/v1/listings/**", "/api/v1/sellers/*",
                                 "/api/v1/auth/csrf", "/ws/auctions/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/v3/api-docs.yaml", "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()

@@ -986,6 +986,24 @@ class MarketplaceApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.maximum").value(maximum));
     }
 
+    @Test
+    void publicHomeRanksLiveAuctionsAndIncludesOnlyActiveInventory() throws Exception {
+        long fixed = publishTestListing(VALID_LISTING);
+        long popular = createAuctionListing();
+        createAuctionListing();
+        long ended = createAuctionListing();
+        sendBid(popular, newBidder(), 110);
+        closeAuction(ended);
+        mvc.perform(get("/api/v1/home").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categories.length()").value(9))
+                .andExpect(jsonPath("$.categories[0].active").value(3))
+                .andExpect(jsonPath("$.auctions.length()").value(2))
+                .andExpect(jsonPath("$.auctions[0].listing.id").value(popular))
+                .andExpect(jsonPath("$.auctions[0].currentPrice").value(110))
+                .andExpect(jsonPath("$.auctions[0].bids").value(1))
+                .andExpect(jsonPath("$.latest.length()").value(1)).andExpect(jsonPath("$.latest[0].id").value(fixed));
+    }
+
     private String newBidder() {
         String name = "buyer_" + java.util.UUID.randomUUID().toString().substring(0, 12);
         String email = name + "@example.test";
