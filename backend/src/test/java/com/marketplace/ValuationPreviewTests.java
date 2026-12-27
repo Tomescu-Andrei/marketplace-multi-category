@@ -26,6 +26,7 @@ import static com.marketplace.jooq.Tables.CATEGORIES;
 import static com.marketplace.jooq.Tables.LISTINGS;
 import static com.marketplace.jooq.Tables.USERS;
 import static com.marketplace.jooq.Tables.LOCAL_FORECASTS;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -115,6 +116,14 @@ class ValuationPreviewTests {
         mvc.perform(post("/api/v1/listings/" + mine + "/sold").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"finalPrice\":1400}"))
                 .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/admin/ai")).andExpect(status().isForbidden());
+        dsl.update(USERS).set(USERS.AI_ADMIN, true).where(USERS.EMAIL.eq("seller@marketplace.test")).execute();
+        mvc.perform(get("/api/v1/admin/ai")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.experiments").isNotEmpty())
+                .andExpect(jsonPath("$.segments[0].version").value("asking-knn-v2"))
+                .andExpect(jsonPath("$.segments[0].mae").value(100))
+                .andExpect(jsonPath("$.segments[0].p95Micros").isNumber())
+                .andExpect(jsonPath("$.recent[0].actual").value(1400));
     }
 
     private ObjectNode draft(String slug) {

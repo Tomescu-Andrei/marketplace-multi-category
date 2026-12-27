@@ -110,6 +110,33 @@ Neither that threshold nor the ratio safeguards have been calibrated on real
 Romanian transactions. Device scores in normalized or unknown units never enter
 this calculation.
 
+## AI dashboard
+
+`GET /api/v1/admin/ai` and the page `/admin/ai` require the dedicated
+`users.ai_admin` permission, which defaults to false. Registration cannot
+grant it. To grant access to an existing trusted account, verify its ID
+and run the following in psql with an authorized database account.
+
+```sql
+\prompt 'Verified account ID: ' account_id
+UPDATE users SET ai_admin = true WHERE id = :'account_id'::bigint
+RETURNING id, username, ai_admin;
+```
+
+Reload **Contul meu** and open **Evaluare AI**. To revoke access, set the
+flag to false. The server checks it on every request. No username grants
+access automatically. Administrators can see closing prices in the most
+recent 250 scored transactions, without account identifiers or message content.
+
+Coverage counts the latest saved forecast per retained listing, including
+abstentions. A direct estimate without usable neighbors is recorded under
+`local-knn-v2` if no other method succeeds. Use the totals across methods
+to assess coverage. The p95 column measures Java estimation time on publication
+or editing, excluding SQL. Older forecasts have no timings. The full metric
+table uses the view below, while the trend and distribution use the latest
+250 scored outcomes filtered by category, version, format and currency.
+The external experiments use the bundled [evaluation export](ml-expansion.md).
+
 ## Prospective evaluation
 
 Publishing or editing stores a prediction in `local_forecasts` before the

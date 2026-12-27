@@ -16,7 +16,9 @@ uses secure=false; configure SESSION_COOKIE_SECURE=true for HTTPS.
 | GET `/api/v1/auth/me` | Authenticated | 200 account; otherwise 401 |
 | POST `/api/v1/auth/logout` | CSRF required | 204, invalidates session and clears cookie |
 
-Account responses contain only id, username, email, displayName and createdAt. Hashes and
+Account responses contain id, username, email, displayName, createdAt and aiAdmin.
+The [AI report](trading.md#ai-dashboard) uses a dedicated database permission,
+checked on each request. Self-registration always leaves it disabled. Hashes and
 passwords are never returned. Emails are validated and stored lowercase; a database
 lower(email) unique index prevents case-variant duplicates, including concurrent
 registration races. Passwords require 12–72 characters and at most 72 UTF-8 bytes,
@@ -78,8 +80,8 @@ authenticated creation, retrieval and logout. Integration tests also check hashi
 duplicate email behavior, session ID rotation and cross-session token rejection.
 
 The React authentication interface is implemented; see [frontend](frontend.md).
-Listing pages, editing/deletion with ownership checks and category filtering remain
-M2 work. Password reset, verified email, login throttling and production session
+Listing pages, editing/deletion with ownership checks and category filtering are
+available. Password reset, verified email, login throttling and production session
 storage are outside this first authentication increment.
 
 References: [session management](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html),

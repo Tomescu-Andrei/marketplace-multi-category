@@ -23,6 +23,11 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ResponseEntity<Object> denied(org.springframework.security.access.AccessDeniedException exception, WebRequest request) {
+        return respond(exception, HttpStatus.FORBIDDEN, "FORBIDDEN", "Access denied", List.of(), request);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Object> authenticationFailure(AuthenticationException exception, WebRequest request) {
         return respond(exception, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Invalid credentials or authentication required", List.of(), request);

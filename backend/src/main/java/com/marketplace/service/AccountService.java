@@ -28,6 +28,6 @@ public class AccountService {
         }
         var user = repository.create(request.username().toLowerCase(Locale.ROOT), request.email().toLowerCase(Locale.ROOT), request.displayName().strip(),
                 passwordEncoder.encode(request.password()));
-        return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getDisplayName(), user.getCreatedAt());
+        return new UserResponse(user.getId(), user.getUsername(), user.getEmail(), user.getDisplayName(), user.getCreatedAt(), user.getAiAdmin());
     }
 }
