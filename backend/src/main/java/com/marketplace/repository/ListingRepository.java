@@ -27,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.CATEGORIES;
 import static com.marketplace.jooq.Tables.LISTING_DAILY_VIEWS;
 import static com.marketplace.jooq.Tables.LOCAL_FORECASTS;
 import static com.marketplace.jooq.Tables.FAVORITES;
@@ -66,7 +67,10 @@ public class ListingRepository {
                 if (spec.maximum() != null) filter = filter.and(number.le(spec.maximum()));
             }
         }
-        if (categoryId != null) filter = filter.and(LISTINGS.CATEGORY_ID.eq(categoryId));
+        if (categoryId != null) {
+            filter = filter.and(LISTINGS.CATEGORY_ID.in(dsl.select(CATEGORIES.ID).from(CATEGORIES)
+                    .where(CATEGORIES.ID.eq(categoryId).or(CATEGORIES.PARENT_ID.eq(categoryId)))));
+        }
         if (title != null && !title.isBlank()) filter = filter.and(LISTINGS.TITLE.containsIgnoreCase(title.strip()));
         if (minPrice != null) filter = filter.and(LISTINGS.PRICE.ge(minPrice));
         if (maxPrice != null) filter = filter.and(LISTINGS.PRICE.le(maxPrice));

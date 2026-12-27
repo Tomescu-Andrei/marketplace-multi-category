@@ -119,7 +119,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(17);
+        assertThat(flyway.info().applied()).hasSize(18);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -471,12 +471,75 @@ class MarketplaceApplicationTests {
     @Test
     void categoriesContainTheirAttributeDefinitions() throws Exception {
         mvc.perform(get("/api/v1/categories"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(9))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(73))
                 .andExpect(jsonPath("$[0].slug").value("electronics"));
         mvc.perform(get("/api/v1/categories/1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.attributes.length()").value(3))
                 .andExpect(jsonPath("$.attributes[0].code").value("brand"))
                 .andExpect(jsonPath("$.attributes[0].required").value(true));
+    }
+
+    private long categoryId(String slug) {
+        return dsl.select(CATEGORIES.ID).from(CATEGORIES).where(CATEGORIES.SLUG.eq(slug)).fetchSingle().value1();
+    }
+
+    @Test
+    void catalogGroupsAggregateOnlyTheirChildrenAndExposeSharedFilters() throws Exception {
+        var groups = dsl.select(CATEGORIES.ID).from(CATEGORIES).where(CATEGORIES.PARENT_ID.isNull()).fetch(CATEGORIES.ID);
+        assertThat(groups).hasSize(12);
+        assertThat(dsl.fetchCount(CATEGORIES, CATEGORIES.PARENT_ID.in(groups))).isEqualTo(61);
+
+        long mobile = categoryId("mobile");
+        long phone = categoryId("smartphones");
+        mvc.perform(get("/api/v1/categories/" + phone))
+                .andExpect(jsonPath("$.parentId").value(mobile))
+                .andExpect(jsonPath("$.suggestions.item_condition").value(org.hamcrest.Matchers.hasItem("Bună")));
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        body.put("categoryId", phone);
+        body.putObject("attributes").put("brand", " Samsung ").put("model", "S23").put("item_condition", "Bună")
+                .put("storage_gb", 256).put("supports_5g", true).put("battery_health", 95);
+        long id = publishTestListing(body.toString());
+        publishTestListing(body.put("categoryId", categoryId("tablets")).toString());
+        publishTestListing(VALID_LISTING);
+        body.put("categoryId", categoryId("laptops"));
+        body.putObject("attributes").put("brand", "Samsung").put("model", "Book").put("item_condition", "Bună");
+        publishTestListing(body.toString());
+
+        mvc.perform(get("/api/v1/listings?categoryId=" + mobile + "&spec.brand=samsung"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/v1/listings?categoryId=" + mobile + "&spec.supports_5g=true"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/listings?categoryId=" + phone + "&spec.supports_5g=true&minSpec.storage_gb=256"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].attributes.brand").value("Samsung"))
+                .andExpect(jsonPath("$[0].attributes.battery_health").value(95));
+        mvc.perform(get("/api/v1/home"))
+                .andExpect(jsonPath("$.categories[?(@.slug == 'mobile')].active").value(org.hamcrest.Matchers.contains(3)))
+                .andExpect(jsonPath("$.categories[?(@.slug == 'smartphones')].active").value(org.hamcrest.Matchers.contains(1)));
+    }
+
+    @Test
+    void rejectsPublishingUnderGroupOrWithInvalidDeviceAttributes() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        body.put("categoryId", categoryId("mobile"));
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("categoryId"));
+        body.put("categoryId", categoryId("smartphones"));
+        var attrs = body.putObject("attributes").put("brand", "Samsung").put("item_condition", "Bună");
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("attributes.model"));
+        attrs.put("model", "S23").put("battery_health", 101);
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("attributes.battery_health"));
+        attrs.put("battery_health", 90).put("item_condition", "other");
+        mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("attributes.item_condition"));
+        assertThat(dsl.fetchCount(LISTINGS)).isZero();
     }
 
     @Test
@@ -995,7 +1058,7 @@ class MarketplaceApplicationTests {
         sendBid(popular, newBidder(), 110);
         closeAuction(ended);
         mvc.perform(get("/api/v1/home").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.categories.length()").value(9))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.categories.length()").value(73))
                 .andExpect(jsonPath("$.categories[0].active").value(3))
                 .andExpect(jsonPath("$.auctions.length()").value(2))
                 .andExpect(jsonPath("$.auctions[0].listing.id").value(popular))

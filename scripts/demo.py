@@ -47,9 +47,11 @@ request("/swagger-ui.html")
 request("/swagger-ui/swagger-ui-bundle.js")
 assert request("/actuator/health")["status"] == "UP"
 categories = request("/api/v1/categories")
-assert categories
-category = request(f"/api/v1/categories/{categories[0]['id']}")
-assert category["attributes"]
+by_slug = {category["slug"]: category for category in categories}
+computers = by_slug["computers"]
+category = request(f"/api/v1/categories/{by_slug['laptops']['id']}")
+assert category["parentId"] == computers["id"] and computers["parentId"] is None
+assert {"brand", "model", "ram_gb", "item_condition"} <= {item["code"] for item in category["attributes"]}
 
 account = None
 if "/api/v1/auth/register" in api["paths"]:
@@ -83,12 +85,17 @@ body = copy.deepcopy(next(iter(examples.values()))["value"])
 if isinstance(body, str):
     body = json.loads(body)
 body["title"] = "Docker demo laptop"
+body["categoryId"] = category["id"]
+body["attributes"] = {"brand": "Lenovo", "model": "ThinkPad T14", "item_condition": "Bună",
+                      "ram_gb": 16, "storage_gb": 512, "year": 2022}
 listing = request("/api/v1/listings", "POST", body, 201)
 assert listing["title"] == body["title"]
 if account:
     assert listing["sellerId"] == account["id"]
 assert request(f"/api/v1/listings/{listing['id']}")["attributes"] == body["attributes"]
 assert any(item["id"] == listing["id"] for item in request("/api/v1/listings"))
+group = request(f"/api/v1/listings?categoryId={computers['id']}&minSpec.ram_gb=16")
+assert any(item["id"] == listing["id"] for item in group)
 
 invalid = copy.deepcopy(body)
 invalid.pop("price")

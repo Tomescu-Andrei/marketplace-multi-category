@@ -204,6 +204,9 @@ public class ListingService {
 
     static Map<String, JsonNode> validateDetails(CategoryDetailsResponse category, String currency,
                                                  Map<String, JsonNode> attributes, Set<String> optionalFields) {
+        if (category.parentId() == null) {
+            throw new InvalidListingException("categoryId", "Alege o subcategorie pentru produs.");
+        }
         try {
             Currency.getInstance(currency);
         } catch (IllegalArgumentException exception) {
@@ -240,6 +243,9 @@ public class ListingService {
         if (allowedCodes.contains("part_condition")) {
             return validatePcPart(attributes);
         }
+        if (allowedCodes.contains("item_condition")) {
+            return validateProduct(attributes);
+        }
         if ("books".equals(category.slug())) {
             var result = new HashMap<>(attributes);
             var isbn = result.get("isbn");
@@ -260,6 +266,59 @@ public class ListingService {
             return result;
         }
         return attributes;
+    }
+
+    private static Map<String, JsonNode> validateProduct(Map<String, JsonNode> attributes) {
+        var result = new HashMap<String, JsonNode>();
+        attributes.forEach((code, value) -> {
+            if (value == null || value.isNull()) return;
+            if (value.isTextual()) {
+                var text = value.textValue().strip();
+                if (text.length() > 150) {
+                    throw new InvalidListingException("attributes." + code, "Introdu cel mult 150 de caractere.");
+                }
+                if (code.equals("item_condition") && !CategoryService.CONDITIONS.contains(text)) {
+                    throw new InvalidListingException("attributes.item_condition", "Starea produsului nu este validă.");
+                }
+                result.put(code, TextNode.valueOf(text));
+                return;
+            }
+            if (value.isNumber()) validateProductNumber(code, value);
+            result.put(code, value);
+        });
+        return result;
+    }
+
+    private static void validateProductNumber(String code, JsonNode value) {
+        boolean whole = switch (code) {
+            case "year", "age_months", "warranty_months", "battery_health", "battery_mah", "days_used",
+                    "fan_count", "rpm", "dpi", "shutter_count", "string_count", "key_count", "piece_count" -> true;
+            default -> false;
+        };
+        if (whole && !value.isIntegralNumber()) {
+            throw new InvalidListingException("attributes." + code, "Introdu un număr întreg.");
+        }
+        double min = switch (code) {
+            case "year" -> 1000;
+            case "age_months", "warranty_months", "battery_health", "days_used", "shutter_count",
+                    "rear_camera_mp", "front_camera_mp", "fan_count" -> 0;
+            default -> whole ? 1 : 0.000001;
+        };
+        int max = switch (code) {
+            case "year" -> java.time.Year.now().getValue() + 1;
+            case "age_months", "warranty_months" -> 600;
+            case "battery_health" -> 100;
+            case "screen_inches", "screen_size_cm" -> 500;
+            case "days_used" -> 36525;
+            case "ram_gb", "storage_gb" -> 1048576;
+            default -> 10000000;
+        };
+        double number = value.doubleValue();
+        if (!Double.isFinite(number) || number < min || number > max) {
+            throw new InvalidListingException("attributes." + code,
+                    "Introdu o valoare între " + BigDecimal.valueOf(min).stripTrailingZeros().toPlainString()
+                            + " și " + max + ".");
+        }
     }
 
     private static Map<String, JsonNode> validatePcPart(Map<String, JsonNode> attributes) {
@@ -293,6 +352,7 @@ public class ListingService {
                 case "memory_slots" -> 64;
                 case "max_memory_gb" -> 65536;
                 case "capacity_gb" -> 262144;
+                case "rpm" -> 20000;
                 default -> throw new InvalidListingException("attributes." + code, "Specificație necunoscută.");
             };
             double number = value.doubleValue();
@@ -305,7 +365,7 @@ public class ListingService {
                 throw new InvalidListingException("attributes." + code, "Introdu un număr întreg.");
             }
         });
-        if (!Set.of("Nouă", "Ca nouă", "Bună", "Uzată", "Defectă").contains(result.get("part_condition").asText())) {
+        if (!CategoryService.CONDITIONS.contains(result.get("part_condition").asText())) {
             throw new InvalidListingException("attributes.part_condition", "Starea componentei nu este validă.");
         }
         return result;

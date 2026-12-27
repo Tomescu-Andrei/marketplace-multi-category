@@ -9,7 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 
 public record CreateListingRequest(
-        @Schema(description = "Existing category ID", example = "1")
+        @Schema(description = "Existing product category ID with a non-null parentId", example = "1")
         @NotNull @Positive Long categoryId,
         @Schema(example = "Used laptop")
         @NotBlank @Size(max = 200) String title,

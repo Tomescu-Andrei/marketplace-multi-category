@@ -20,9 +20,11 @@ public class OverviewRepository {
     public OverviewRepository(DSLContext dsl) { this.dsl = dsl; }
 
     public List<Category> categories() {
-        return dsl.select(CATEGORIES.ID, CATEGORIES.SLUG, CATEGORIES.NAME, count(LISTINGS.ID))
-                .from(CATEGORIES).leftJoin(LISTINGS)
-                .on(LISTINGS.CATEGORY_ID.eq(CATEGORIES.ID).and(LISTINGS.STATUS.eq("ACTIVE")))
+        var child = CATEGORIES.as("child");
+        return dsl.select(CATEGORIES.ID, CATEGORIES.SLUG, CATEGORIES.NAME, CATEGORIES.PARENT_ID, count(LISTINGS.ID))
+                .from(CATEGORIES).leftJoin(child).on(child.PARENT_ID.eq(CATEGORIES.ID))
+                .leftJoin(LISTINGS).on(LISTINGS.CATEGORY_ID.eq(coalesce(child.ID, CATEGORIES.ID)))
+                .and(LISTINGS.STATUS.eq("ACTIVE"))
                 .groupBy(CATEGORIES.ID).orderBy(CATEGORIES.ID)
                 .fetch(Records.mapping(Category::new));
     }

@@ -41,7 +41,8 @@ public class ListingController {
     }
 
     @GetMapping
-    @Operation(summary = "Search listings", description = "Price filters use RON. With categoryId use spec.CODE for text, boolean or exact numbers, "
+    @Operation(summary = "Search listings", description = "Price filters use RON. A group ID includes its child categories. "
+            + "With categoryId use spec.CODE for text, boolean or exact numbers, "
             + "minSpec.CODE and maxSpec.CODE for inclusive numeric ranges. Example: ?categoryId=1&spec.brand=Lenovo&minSpec.year=2020")
     public List<ListingResponse> findAll(@RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
                                          @RequestParam(defaultValue = "0") @Min(0) int offset,

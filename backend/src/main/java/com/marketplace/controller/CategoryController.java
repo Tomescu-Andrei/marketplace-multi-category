@@ -21,13 +21,15 @@ public class CategoryController {
     }
 
     @GetMapping
-    @Operation(summary = "List categories", description = "Returns seeded categories ordered by ID.")
+    @Operation(summary = "List categories", description = "Groups have a null parentId. Join each product category "
+            + "to its group by parentId. Only product categories accept listings.")
     public List<CategoryResponse> findAll() {
         return service.findAll();
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get category details", description = "Returns the selected category and its own attribute definitions. Parent attributes are not inherited.")
+    @Operation(summary = "Get category details", description = "Groups expose filters common to their children. "
+            + "Product categories expose their full field definitions and suggestions for listing forms and search.")
     public CategoryDetailsResponse findById(@PathVariable @Positive long id) {
         return service.findById(id);
     }
