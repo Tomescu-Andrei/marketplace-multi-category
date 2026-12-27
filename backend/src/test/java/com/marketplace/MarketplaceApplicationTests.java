@@ -1004,6 +1004,54 @@ class MarketplaceApplicationTests {
                 .andExpect(jsonPath("$.latest.length()").value(1)).andExpect(jsonPath("$.latest[0].id").value(fixed));
     }
 
+    @Test
+    void dashboardCountsVisitsAndActivityOnlyForCurrentSeller() throws Exception {
+        long id = publishTestListing(VALID_LISTING);
+        long auction = createAuctionListing();
+        String customer = newBidder();
+        String second = newBidder();
+        mvc.perform(put("/api/v1/history/" + id).with(csrf())).andExpect(status().isNoContent());
+        for (String viewer : List.of(customer, second, customer)) {
+            mvc.perform(put("/api/v1/history/" + id).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+            mvc.perform(put("/api/v1/favorites/" + id).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        }
+        mvc.perform(post("/api/v1/listings/" + id + "/messages").with(user(customer)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"Salut\"}")).andExpect(status().isCreated());
+        sendBid(auction, customer, 100);
+        String url = "/api/v1/dashboard?days=7";
+        mvc.perform(get(url).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/dashboard?days=91")).andExpect(status().isBadRequest());
+        mvc.perform(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$.active").value(2))
+                .andExpect(jsonPath("$.saved").value(2)).andExpect(jsonPath("$.personal.unreadMessages").value(1))
+                .andExpect(jsonPath("$.days.length()").value(7)).andExpect(jsonPath("$.days[6].views").value(2))
+                .andExpect(jsonPath("$.listings[0].id").value(id)).andExpect(jsonPath("$.listings[0].views").value(2))
+                .andExpect(jsonPath("$.listings[0].favorites").value(2)).andExpect(jsonPath("$.listings[0].conversations").value(1))
+                .andExpect(jsonPath("$.listings[1].bids").value(1));
+        mvc.perform(get(url + "&sellerId=1").with(user(customer))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.listings").isEmpty()).andExpect(jsonPath("$.days[6].views").value(0))
+                .andExpect(jsonPath("$.personal.favorites").value(1)).andExpect(jsonPath("$.personal.participating").value(1));
+    }
+
+    @Test
+    void dashboardSeparatesSoldCurrenciesAndWindowsAndPaginates() throws Exception {
+        for (String currency : List.of("RON", "EUR", "USD")) {
+            long id = publishTestListing(VALID_LISTING.replace("RON", currency));
+            mvc.perform(post("/api/v1/listings/" + id + "/sold").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"finalPrice\":125.75}")).andExpect(status().isNoContent());
+            if ("USD".equals(currency)) dsl.update(LISTINGS).set(LISTINGS.SOLD_AT, java.time.OffsetDateTime.now().minusDays(12))
+                    .where(LISTINGS.ID.eq(id)).execute();
+        }
+        for (int i = 0; i < 6; i++) publishTestListing(VALID_LISTING);
+        mvc.perform(get("/api/v1/dashboard?days=7")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[6].sales").value(2)).andExpect(jsonPath("$.revenue.length()").value(2))
+                .andExpect(jsonPath("$.revenue[0].currency").value("EUR")).andExpect(jsonPath("$.revenue[0].total").value(125.75))
+                .andExpect(jsonPath("$.revenue[1].currency").value("RON")).andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.listings.length()").value(8));
+        mvc.perform(get("/api/v1/dashboard?days=30&offset=8")).andExpect(jsonPath("$.revenue.length()").value(3))
+                .andExpect(jsonPath("$.listings.length()").value(1)).andExpect(jsonPath("$.hasMore").value(false));
+    }
+
     private String newBidder() {
         String name = "buyer_" + java.util.UUID.randomUUID().toString().substring(0, 12);
         String email = name + "@example.test";
