@@ -113,6 +113,17 @@ have a new validation winner that also reduced holdout MAE. Spring Boot continue
 to use the verified Ridge artifacts. The tree models are research candidates
 pending export, Java parity tests and independent evaluation.
 
+## Explaining a catalog prediction
+
+Both PC valuation endpoints return `baseUsd` and a list of `factors` with
+the attribute code, label, value and multiplier. Ridge predicts log price.
+Exponentiating its intercept gives the base and exponentiating each additive
+term gives a multiplier. Their product with the base reproduces the unrounded
+USD prediction. An unseen brand has no adjustment. Unsupported configurations
+return a null base and an empty list. These are fitted associations, independent
+of the local price comparison. The inference benchmark times the core prediction
+without building the explanation or fetching comparables.
+
 ## How to read the intervals
 
 For each category, take the 80th percentile of the absolute out-of-fold log

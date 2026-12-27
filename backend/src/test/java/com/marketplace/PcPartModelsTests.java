@@ -28,12 +28,17 @@ class PcPartModelsTests {
                 {"brand":"Crucial","capacity_gb":2000,"drive_format":"M.2-2280","drive_interface":"M.2 PCIe 4.0 X4"}
                 """, type);
         assertThat(models.catalogUsd("processors", cpu).orElseThrow()).isCloseTo(290.5144623575916, within(1e-8));
+        var explanation = models.explain("processors", cpu).orElseThrow();
+        assertThat(explanation.multipliers()).containsOnlyKeys(cpu.keySet());
+        assertThat(explanation.multipliers().values().stream().reduce(explanation.baseUsd(), (a, b) -> a * b))
+                .isCloseTo(explanation.usd(), within(1e-8));
         assertThat(models.catalogUsd("motherboards", board).orElseThrow()).isCloseTo(177.99717224593374, within(1e-8));
         assertThat(models.catalogUsd("ssds", ssd).orElseThrow()).isCloseTo(190.38402768099334, within(1e-8));
         cpu.put("brand", mapper.valueToTree("Intel"));
         board.put("socket", mapper.valueToTree("AM5"));
         ssd.put("drive_format", mapper.valueToTree("2.5"));
         assertThat(models.catalogUsd("processors", cpu)).isEmpty();
+        assertThat(models.explain("processors", cpu)).isEmpty();
         assertThat(models.catalogUsd("motherboards", board)).isEmpty();
         assertThat(models.catalogUsd("ssds", ssd)).isEmpty();
     }

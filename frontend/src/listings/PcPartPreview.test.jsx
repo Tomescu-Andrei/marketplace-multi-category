@@ -26,6 +26,7 @@ it('fills an editable draft, keeps age and condition and compares only with loca
     otherCondition: { condition: 'Ca nouă', median: 950, comparableCount: 4 },
     older: { ageMonths: 12, median: 700, comparableCount: 3 },
     currency: 'RON', comparableCount: 3, catalogUsd: 290.51, catalogRon: 1255.84,
+    baseUsd: 145.255, factors: [{ code: 'core_count', label: 'Nuclee', value: '8', multiplier: 2 }],
     catalogLowRon: 610, catalogHighRon: 2581, exchangeRateDate: '2025-07-23' });
   render(<MemoryRouter><ListingForm /></MemoryRouter>);
   await user.selectOptions(await screen.findByLabelText('Categorie'), '7');
@@ -42,6 +43,9 @@ it('fills an editable draft, keeps age and condition and compares only with loca
   expect(screen.getByText(/În starea „Ca nouă”/)).toHaveTextContent('950,00 RON');
   expect(screen.getByText(/vechime de 12 luni/)).toHaveTextContent('700,00 RON');
   expect(screen.getByText(/curs BCE din 23.07.2025/)).toBeVisible();
+  await user.click(screen.getByText('Cum s-a calculat reperul AI?'));
+  expect(screen.getByText('Nuclee · 8')).toBeVisible();
+  expect(screen.getByText('× 2,000')).toBeVisible();
   expect(price).toHaveValue(1000);
   fireEvent.change(price, { target: { value: '750' } });
   expect(screen.getByText(/sub intervalul local/)).toBeVisible();

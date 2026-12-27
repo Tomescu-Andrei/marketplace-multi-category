@@ -48,6 +48,16 @@ function PartPrices({ result, price, age }) {
           Interval istoric estimat: {priceIn(result.catalogLowRon, 'RON')} – {priceIn(result.catalogHighRon, 'RON')}
           {' '}(curs BCE din {result.exchangeRateDate.split('-').reverse().join('.')})</>}.
         Estimarea istorică nu ține cont de uzură sau vechime.</p>}
+    {catalogUsd != null && result.factors?.length > 0 && <details className="price-factors">
+      <summary>Cum s-a calculat reperul AI?</summary>
+      <p>Modelul pornește de la {priceIn(result.baseUsd, 'USD')} și înmulțește această valoare
+        cu factorii de mai jos. Valorile afișate sunt rotunjite.</p>
+      <ul>{result.factors.map(({ code, label, value, multiplier }) =>
+        <li key={code}><span>{label} · {value}</span>
+          <strong>× {multiplier.toLocaleString('ro-RO', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</strong>
+        </li>)}</ul>
+      <p>Factorii reflectă asocieri din catalog. Prețurile locale sunt calculate separat.</p>
+    </details>}
   </>;
 }
 

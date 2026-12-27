@@ -279,6 +279,9 @@ class MarketplaceApplicationTests {
         String path = "/api/v1/valuations/pc-part/" + publishPart(gpu);
         mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.catalogUsd").value(421.15))
+                .andExpect(jsonPath("$.baseUsd").isNumber())
+                .andExpect(jsonPath("$.factors.length()").value(2))
+                .andExpect(jsonPath("$.factors[*].code").value(org.hamcrest.Matchers.containsInAnyOrder("brand", "gpu_model")))
                 .andExpect(jsonPath("$.localMedian").doesNotExist())
                 .andExpect(jsonPath("$.comparableCount").value(0));
         publishPart(gpu.put("currency", "EUR"));
@@ -298,6 +301,7 @@ class MarketplaceApplicationTests {
                 .andExpect(jsonPath("$.localMedian").value(1300.0));
         attrs.put("gpu_model", "Model necunoscut");
         mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(gpu)).with(csrf()))
+                .andExpect(jsonPath("$.baseUsd").doesNotExist()).andExpect(jsonPath("$.factors").isEmpty())
                 .andExpect(jsonPath("$.catalogUsd").doesNotExist()).andExpect(jsonPath("$.comparableCount").value(0));
     }
 

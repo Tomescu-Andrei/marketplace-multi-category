@@ -3,9 +3,11 @@ package com.marketplace.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.marketplace.dto.CategoryDetailsResponse;
 import com.marketplace.dto.ValuationPreviewRequest;
 import com.marketplace.dto.PcPartValuationResponse;
 import com.marketplace.dto.PcPartValuationResponse.Comparison;
+import com.marketplace.dto.PcPartValuationResponse.PriceFactor;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.model.PcPartModels;
 import com.marketplace.repository.ListingRepository;
@@ -37,10 +39,10 @@ public class PcPartValuationService {
     @Transactional(readOnly = true)
     public PcPartValuationResponse estimate(long id) {
         var target = listings.findById(id).orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
-        String slug = categories.findById(target.categoryId()).slug();
-        if (!models.supports(slug)) throw new ResourceNotFoundException("PC part listing not found");
+        var category = categories.findById(target.categoryId());
+        if (!models.supports(category.slug())) throw new ResourceNotFoundException("PC part listing not found");
 
-        return calculate(slug, target.categoryId(), id, target.currency(), target.attributes());
+        return calculate(category, id, target.currency(), target.attributes());
     }
 
     @Transactional(readOnly = true)
@@ -48,15 +50,20 @@ public class PcPartValuationService {
         var category = categories.findById(request.categoryId());
         if (!models.supports(category.slug())) throw new ResourceNotFoundException("PC part category not found");
         var attributes = ListingService.validateDetails(category, request.currency(), request.attributes());
-        return calculate(category.slug(), category.id(), request.listingId(), request.currency(), attributes);
+        return calculate(category, request.listingId(), request.currency(), attributes);
     }
 
-    private PcPartValuationResponse calculate(String slug, long categoryId, Long excludeId, String currency,
+    private PcPartValuationResponse calculate(CategoryDetailsResponse category, Long excludeId, String currency,
                                                Map<String, JsonNode> attributes) {
-        var prediction = models.catalogUsd(slug, attributes);
-        var catalog = prediction.isPresent()
-                ? BigDecimal.valueOf(prediction.getAsDouble()).setScale(2, RoundingMode.HALF_UP) : null;
-        var factor = BigDecimal.valueOf(models.intervalFactor(slug));
+        long categoryId = category.id();
+        var prediction = models.explain(category.slug(), attributes);
+        var catalog = prediction.map(p -> BigDecimal.valueOf(p.usd()).setScale(2, RoundingMode.HALF_UP)).orElse(null);
+        var explanations = prediction.map(p -> category.attributes().stream()
+                .filter(field -> p.multipliers().containsKey(field.code()))
+                .map(field -> new PriceFactor(field.code(), field.name(), attributes.get(field.code()).asText(),
+                        p.multipliers().get(field.code())))
+                .toList()).orElse(List.of());
+        var factor = BigDecimal.valueOf(models.intervalFactor(category.slug()));
         var low = catalog == null ? null : catalog.divide(factor, 8, RoundingMode.HALF_UP);
         var high = catalog == null ? null : catalog.multiply(factor);
         var prices = listings.pcPartPrices(categoryId, excludeId, currency, attributes, 6, 5).stream().sorted().toList();
@@ -78,7 +85,8 @@ public class PcPartValuationService {
         }
         return new PcPartValuationResponse(PcPartModels.VERSION, catalog, median, currency, n,
                 n < 3 ? null : quartile(prices, 1), n < 3 ? null : quartile(prices, 3),
-                ron(catalog), ron(low), ron(high), RATE_DATE, otherCondition, older);
+                ron(catalog), ron(low), ron(high), RATE_DATE, otherCondition, older,
+                prediction.map(PcPartModels.Prediction::baseUsd).orElse(null), explanations);
     }
 
     private Comparison comparison(long categoryId, Long excludeId, String currency,

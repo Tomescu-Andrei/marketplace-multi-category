@@ -293,6 +293,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .pc-preview { padding: 16px; border: 1px solid var(--market-border); border-radius: 12px; }
 .pc-preview p { margin-block: 10px; line-height: 1.5; }
 .pc-preview button { cursor: pointer; font-weight: 700; }
+.price-factors summary { font-weight: 700; cursor: pointer; }
+.price-factors li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--market-border); padding-block: 6px; overflow-wrap: anywhere; }
+.price-factors strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .listing-valuation summary { cursor: pointer; font-weight: 700; padding-block: .6rem; }
 .listing-valuation label { display: grid; gap: .25rem; }
 .listing-valuation fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: .75rem; margin-block: 1rem; }

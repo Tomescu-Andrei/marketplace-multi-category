@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 
 @Component
@@ -63,6 +64,20 @@ public class PcPartModels {
     }
 
     public OptionalDouble catalogUsd(String slug, Map<String, JsonNode> attributes) {
+        return evaluate(slug, attributes, null);
+    }
+
+    public record Prediction(double usd, double baseUsd, Map<String, Double> multipliers) {}
+
+    public Optional<Prediction> explain(String slug, Map<String, JsonNode> attributes) {
+        var multipliers = new HashMap<String, Double>();
+        var price = evaluate(slug, attributes, multipliers);
+        if (price.isEmpty()) return Optional.empty();
+        return Optional.of(new Prediction(price.getAsDouble(), Math.exp(models.get(slug).intercept),
+                Map.copyOf(multipliers)));
+    }
+
+    private OptionalDouble evaluate(String slug, Map<String, JsonNode> attributes, Map<String, Double> multipliers) {
         var model = models.get(slug);
         if (model == null) return OptionalDouble.empty();
         double logPrice = model.intercept;
@@ -72,7 +87,9 @@ public class PcPartModels {
             double x = value.doubleValue();
             var p = entry.getValue();
             if (!Double.isFinite(x) || x < p.min || x > p.max) return OptionalDouble.empty();
-            logPrice += (Math.log(x) - p.mean) / p.scale * p.weight;
+            double contribution = (Math.log(x) - p.mean) / p.scale * p.weight;
+            logPrice += contribution;
+            if (multipliers != null) multipliers.put(entry.getKey(), Math.exp(contribution));
         }
         for (var entry : model.categorical.entrySet()) {
             var value = attributes.get(entry.getKey());
@@ -80,7 +97,10 @@ public class PcPartModels {
             var weight = entry.getValue().get(label(value));
             // An unseen brand has no brand adjustment. Other unknown specs are unsupported.
             if (weight == null && !entry.getKey().equals("brand")) return OptionalDouble.empty();
-            if (weight != null) logPrice += weight;
+            if (weight != null) {
+                logPrice += weight;
+                if (multipliers != null) multipliers.put(entry.getKey(), Math.exp(weight));
+            }
         }
         if (model.pair != null && !model.pair.supports(attributes)) return OptionalDouble.empty();
         return OptionalDouble.of(Math.exp(logPrice));
