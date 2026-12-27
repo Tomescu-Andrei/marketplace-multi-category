@@ -23,6 +23,7 @@ import java.time.OffsetDateTime;
 import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.FAVORITES;
 import static com.marketplace.jooq.Tables.LISTING_IMAGES;
 import static com.marketplace.jooq.Tables.AUCTIONS;
 import static org.jooq.impl.DSL.noCondition;
@@ -60,9 +61,43 @@ public class ListingRepository {
         return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId), List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()));
     }
 
+    public List<ListingResponse> favorites(long userId, int limit, int offset) {
+        var rows = dsl.select(LISTINGS.fields()).from(FAVORITES)
+                .join(LISTINGS).on(LISTINGS.ID.eq(FAVORITES.LISTING_ID))
+                .where(FAVORITES.USER_ID.eq(userId))
+                .orderBy(FAVORITES.CREATED_AT.desc(), FAVORITES.LISTING_ID.desc())
+                .limit(limit).offset(offset).fetchInto(LISTINGS);
+        return withDetails(rows);
+    }
+
+    public List<Long> favoriteIds(long userId, List<Long> ids) {
+        return dsl.select(FAVORITES.LISTING_ID).from(FAVORITES)
+                .where(FAVORITES.USER_ID.eq(userId).and(FAVORITES.LISTING_ID.in(ids)))
+                .fetch(FAVORITES.LISTING_ID);
+    }
+
+    public boolean lockForFavorite(long listingId) {
+        return dsl.select(LISTINGS.ID).from(LISTINGS).where(LISTINGS.ID.eq(listingId))
+                .forShare().fetchOptional().isPresent();
+    }
+
+    public void saveFavorite(long userId, long listingId) {
+        dsl.insertInto(FAVORITES).set(FAVORITES.USER_ID, userId).set(FAVORITES.LISTING_ID, listingId)
+                .onConflictDoNothing().execute();
+    }
+
+    public void removeFavorite(long userId, long listingId) {
+        dsl.deleteFrom(FAVORITES).where(FAVORITES.USER_ID.eq(userId)
+                .and(FAVORITES.LISTING_ID.eq(listingId))).execute();
+    }
+
     private List<ListingResponse> findAll(int limit, int offset, Condition filter, List<? extends SortField<?>> order) {
         var rows = dsl.selectFrom(LISTINGS).where(filter).orderBy(order)
                 .limit(limit).offset(offset).fetch();
+        return withDetails(rows);
+    }
+
+    private List<ListingResponse> withDetails(org.jooq.Result<ListingsRecord> rows) {
         if (rows.isEmpty()) return List.of();
         var positions = dsl.select(LISTING_IMAGES.LISTING_ID, LISTING_IMAGES.POSITION)
                 .from(LISTING_IMAGES).where(LISTING_IMAGES.LISTING_ID.in(rows.getValues(LISTINGS.ID)))

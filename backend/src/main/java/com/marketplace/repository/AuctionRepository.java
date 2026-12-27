@@ -2,6 +2,7 @@ package com.marketplace.repository;
 
 import com.marketplace.dto.AuctionResponse;
 import com.marketplace.dto.BidResponse;
+import com.marketplace.dto.PersonalAuctionResponse;
 import com.marketplace.jooq.tables.records.AuctionsRecord;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
@@ -13,6 +14,8 @@ import java.util.Optional;
 
 import static com.marketplace.jooq.Tables.AUCTIONS;
 import static com.marketplace.jooq.Tables.BIDS;
+import static com.marketplace.jooq.Tables.LISTINGS;
+import static org.jooq.impl.DSL.*;
 
 @Repository
 public class AuctionRepository {
@@ -28,6 +31,29 @@ public class AuctionRepository {
                 .set(AUCTIONS.STARTING_PRICE, startingPrice).set(AUCTIONS.RESERVE_PRICE, reservePrice)
                 .set(AUCTIONS.MINIMUM_INCREMENT, minimumIncrement).set(AUCTIONS.STATUS, status)
                 .returning().fetchSingle();
+    }
+
+    public List<PersonalAuctionResponse> personal(long userId, PersonalAuctionResponse.Role role, int limit, int offset) {
+        var mine = select(BIDS.LISTING_ID, max(BIDS.AMOUNT).as("my_bid"))
+                .from(BIDS).where(BIDS.BIDDER_ID.eq(userId)).groupBy(BIDS.LISTING_ID).asTable("mine");
+        var myBid = mine.field("my_bid", BigDecimal.class);
+        var selling = AUCTIONS.SELLER_ID.eq(userId);
+        var filter = switch (role) {
+            case SELLER -> selling;
+            case BIDDER -> myBid.isNotNull();
+            case ALL -> selling.or(myBid.isNotNull());
+        };
+        var bidCount = field(selectCount().from(BIDS).where(BIDS.LISTING_ID.eq(AUCTIONS.LISTING_ID)));
+        var active = AUCTIONS.STATUS.in("OPEN", "SCHEDULED");
+        return dsl.select(AUCTIONS.LISTING_ID, LISTINGS.TITLE, LISTINGS.CURRENCY, AUCTIONS.SELLER_ID,
+                        AUCTIONS.STATUS, AUCTIONS.STARTS_AT, AUCTIONS.ENDS_AT, AUCTIONS.STARTING_PRICE,
+                        AUCTIONS.CURRENT_PRICE, myBid, bidCount, AUCTIONS.WINNER_ID)
+                .from(AUCTIONS).join(LISTINGS).on(LISTINGS.ID.eq(AUCTIONS.LISTING_ID))
+                .leftJoin(mine).on(mine.field(BIDS.LISTING_ID).eq(AUCTIONS.LISTING_ID))
+                .where(filter)
+                .orderBy(when(active, AUCTIONS.ENDS_AT).asc().nullsLast(), AUCTIONS.ENDS_AT.desc(), AUCTIONS.LISTING_ID.desc())
+                .limit(limit).offset(offset)
+                .fetch(org.jooq.Records.mapping(PersonalAuctionResponse::new));
     }
 
     public Optional<AuctionResponse> findByListingId(long listingId) {

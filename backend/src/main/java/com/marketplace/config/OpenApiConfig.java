@@ -60,8 +60,8 @@ public class OpenApiConfig {
             if (path.contains("{id}") || (path.equals("/api/v1/listings") && method == PathItem.HttpMethod.POST)) {
                 responses.addApiResponse("404", new ApiResponse().$ref("#/components/responses/NotFound"));
             }
-            if (method == PathItem.HttpMethod.POST) {
-                if (!path.endsWith("/logout")) {
+            if (method == PathItem.HttpMethod.POST || method == PathItem.HttpMethod.PUT || method == PathItem.HttpMethod.DELETE) {
+                if (method == PathItem.HttpMethod.POST && !path.endsWith("/logout")) {
                     responses.addApiResponse("409", new ApiResponse().$ref("#/components/responses/Conflict"));
                 }
                 responses.addApiResponse("403", new ApiResponse().$ref("#/components/responses/Forbidden"));

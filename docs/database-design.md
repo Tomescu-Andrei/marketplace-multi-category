@@ -82,8 +82,21 @@ generated jOOQ tables/records internally; generated records are never returned
 directly by REST controllers. Creation validates the category, its attributes and
 the authenticated seller in a single Spring transaction before inserting a listing.
 
+## Personal activity
+
+V14 stores favorites as unique user and listing pairs. Removing a listing also
+removes its bookmarks. The catalog checks the current user's favorites in one
+batch for the visible page. Public listing responses stay independent of the viewer.
+
+Personal auctions come from the seller ID and bids grouped by listing for the
+current user. Each inbox entry references the triggering bid and its recipient.
+The unique pair of bid ID and event type allows the same bid to displace a
+previous leader and later win while preventing duplicate notices for either event.
+The bid preserves the amount at the time of the event. An unread entry has no
+read timestamp. The unread count uses a partial index by recipient.
+
 ## Deferred behavior
 
-Auction payments and fulfillment, favorites, messages, notifications and valuation
+Auction payments and fulfillment, messages and valuation
 tables remain future work. Cloud deployment remains future work. Authentication
 supplies new listing sellers; the M1 seller remains as legacy data.

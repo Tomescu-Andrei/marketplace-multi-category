@@ -119,7 +119,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(13);
+        assertThat(flyway.info().applied()).hasSize(14);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -640,6 +640,112 @@ class MarketplaceApplicationTests {
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
+    }
+
+    @ParameterizedTest
+    @WithAnonymousUser
+    @ValueSource(strings = {"/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
+            "/api/v1/notifications", "/api/v1/notifications/unread-count"})
+    void personalActivityRequiresLogin(String path) throws Exception {
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void favoritesArePrivateIdempotentAndRemovedWithTheListing() throws Exception {
+        String buyer = newBidder();
+        var response = mvc.perform(post("/api/v1/listings").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(response).get("id").asLong();
+        String path = "/api/v1/favorites/" + id;
+        mvc.perform(put(path).with(user(buyer))).andExpect(status().isForbidden());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(put(path).with(user(buyer)).with(csrf())).andExpect(status().isNoContent());
+        }
+        mvc.perform(get("/api/v1/favorites")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(delete(path).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/favorites").with(user(buyer))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].title").value("Used laptop"));
+        mvc.perform(get("/api/v1/favorites/ids?listingIds=" + id + ",999999").with(user(buyer)))
+                .andExpect(jsonPath("$[0]").value(id));
+        mvc.perform(delete(path).with(user(buyer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/favorites").with(user(buyer))).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(path).with(user(buyer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/v1/listings/" + id).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/favorites").with(user(buyer))).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put(path).with(user(buyer)).with(csrf())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void personalAuctionsAndNotificationsFollowBiddingAndClosure() throws Exception {
+        long id = createAuctionListing();
+        String first = newBidder();
+        String second = newBidder();
+        String mine = "/api/v1/auctions/mine";
+        String inbox = "/api/v1/notifications";
+        String count = inbox + "/unread-count";
+        mvc.perform(get(mine + "?role=SELLER")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].listingId").value(id)).andExpect(jsonPath("$[0].bidCount").value(0));
+        mvc.perform(get(mine).with(user(first))).andExpect(jsonPath("$.length()").value(0));
+        sendBid(id, first, 100);
+        sendBid(id, first, 110);
+        mvc.perform(get(count).with(user(first))).andExpect(content().string("0"));
+        sendBid(id, second, 150);
+        mvc.perform(get(mine + "?role=BIDDER").with(user(first)))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].myBid").value(110))
+                .andExpect(jsonPath("$[0].currentPrice").value(150)).andExpect(jsonPath("$[0].bidCount").value(3));
+        mvc.perform(get(mine + "?role=SELLER").with(user(first))).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(mine + "?role=BIDDER")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(count).with(user(first))).andExpect(content().string("1"));
+        var alert = mvc.perform(get(inbox).with(user(first))).andExpect(jsonPath("$[0].type").value("OUTBID"))
+                .andExpect(jsonPath("$[0].amount").value(150)).andExpect(jsonPath("$[0].readAt").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String read = inbox + "/" + objectMapper.readTree(alert).get(0).get("id").asLong() + "/read";
+        mvc.perform(put(read).with(user(second)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(count).with(user(first))).andExpect(content().string("1"));
+        mvc.perform(put(read).with(user(first))).andExpect(status().isForbidden());
+        mvc.perform(put(read).with(user(first)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(count).with(user(first))).andExpect(content().string("0"));
+        closeAuction(id);
+        auctionService.advanceLifecycle(id);
+        mvc.perform(get(inbox).with(user(second))).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("WON")).andExpect(jsonPath("$[0].listingId").value(id));
+        mvc.perform(get(mine).with(user(second))).andExpect(jsonPath("$[0].status").value("ENDED"))
+                .andExpect(jsonPath("$[0].winnerId").isNumber());
+        mvc.perform(put(inbox + "/read-all").with(user(second)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(count).with(user(second))).andExpect(content().string("0"));
+        mvc.perform(get(inbox)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void noWinNotificationWhenReserveIsNotMet() throws Exception {
+        long id = createAuctionListing();
+        String bidder = newBidder();
+        sendBid(id, bidder, 100);
+        closeAuction(id);
+        mvc.perform(get("/api/v1/notifications").with(user(bidder))).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    private String newBidder() {
+        String name = "buyer_" + java.util.UUID.randomUUID().toString().substring(0, 12);
+        String email = name + "@example.test";
+        dsl.insertInto(USERS).set(USERS.USERNAME, name).set(USERS.EMAIL, email)
+                .set(USERS.DISPLAY_NAME, "Buyer").execute();
+        return email;
+    }
+
+    private void sendBid(long listingId, String email, int amount) throws Exception {
+        mvc.perform(post("/api/v1/listings/" + listingId + "/auction/bids").with(user(email)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + amount + "}"))
+                .andExpect(status().isCreated());
+    }
+
+    private void closeAuction(long listingId) {
+        var end = java.time.OffsetDateTime.now().minusSeconds(1);
+        dsl.update(AUCTIONS).set(AUCTIONS.STARTS_AT, end.minusMinutes(1)).set(AUCTIONS.ENDS_AT, end)
+                .where(AUCTIONS.LISTING_ID.eq(listingId)).execute();
+        auctionService.advanceLifecycle(listingId);
     }
 
     private long createAuctionListing() throws Exception {

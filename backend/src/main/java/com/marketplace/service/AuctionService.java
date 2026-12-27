@@ -8,6 +8,7 @@ import com.marketplace.exception.InvalidAuctionException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.repository.AuctionRepository;
 import com.marketplace.repository.ListingRepository;
+import com.marketplace.repository.NotificationRepository;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +28,15 @@ public class AuctionService {
     private final ListingRepository listings;
     private final CurrentUserService currentUser;
     private final AuctionSocketHub socketHub;
+    private final NotificationRepository notifications;
 
     public AuctionService(AuctionRepository auctions, ListingRepository listings, CurrentUserService currentUser,
-            AuctionSocketHub socketHub) {
+            AuctionSocketHub socketHub, NotificationRepository notifications) {
         this.auctions = auctions;
         this.listings = listings;
         this.currentUser = currentUser;
         this.socketHub = socketHub;
+        this.notifications = notifications;
     }
 
     @Transactional
@@ -92,6 +95,8 @@ public class AuctionService {
         }
         var bid = auctions.createBid(listingId, bidderId, amount);
         auctions.setCurrentPrice(listingId, amount);
+        latest.filter(previous -> previous.bidderId() != bidderId)
+                .ifPresent(previous -> notifications.add(previous.bidderId(), bid.id(), "OUTBID"));
         var refreshed = auctions.findByListingId(listingId).orElseThrow(this::missingAuction);
         publishAfterCommit(listingId, "bid", refreshed, bid);
         return bid;
@@ -141,6 +146,7 @@ public class AuctionService {
                     || bid.amount().compareTo(reservePrice) >= 0)
                     .map(BidResponse::bidderId).orElse(null);
             auctions.finish(listingId, "ENDED", winner);
+            if (winner != null) notifications.add(winner, highest.orElseThrow().id(), "WON");
             auctions.setListingStatus(listingId, winner == null ? "CLOSED" : "SOLD");
             var refreshed = auctions.findByListingId(listingId).orElseThrow(this::missingAuction);
             publishAfterCommit(listingId, "status", refreshed, highest.orElse(null));
