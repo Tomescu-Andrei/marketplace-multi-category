@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { auctionApi, describeError, listingsApi } from '../auth/api.js';
+import { activityApi, auctionApi, describeError, listingsApi } from '../auth/api.js';
+import { FavoriteButton, useFavoriteIds } from './Favorites.jsx';
 import ListingPhotos from './ListingPhotos.jsx';
 import BookLookup, { bookFields } from './BookLookup.jsx';
 import PcPartLookup from './PcPartLookup.jsx';
@@ -50,18 +51,25 @@ function formatPrice({ price, auctionStartingPrice, currency }) {
   return new Intl.NumberFormat('ro-RO', { style: 'currency', currency }).format(price);
 }
 
-export function ListingCatalog({ mine = false }) {
+export function ListingCatalog({ mine = false, favorites = false }) {
   const [page, setPage] = useState(0);
   const [filters, setFilters] = useState({});
   const [filterError, setFilterError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const categories = useResource(mine ? emptyCategory : loadCategories);
+  const categories = useResource(mine || favorites ? emptyCategory : loadCategories);
   const query = new URLSearchParams({ ...filters, limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE });
-  const listings = useResource(mine ? loadMine : loadCatalog, `?${query}`);
-  const heading = mine ? 'Anunțurile mele' : 'Anunțuri';
+  const listings = useResource(favorites ? activityApi.favorites : mine ? loadMine : loadCatalog, `?${query}`);
+  const marks = useFavoriteIds(!favorites && listings.data ? listings.data.slice(0, PAGE_SIZE).map((row) => row.id) : []);
+  const heading = favorites ? 'Favorite' : mine ? 'Anunțurile mele' : 'Anunțuri';
   useEffect(() => { document.title = `${heading} · Piața`; }, [heading]);
+
+  function updateFavorite(id, save) {
+    if (!favorites) return marks.update(id, save);
+    if (page > 0 && listings.data.length === 1) setPage(page - 1);
+    else listings.retry();
+  }
 
   function applyFilters(event) {
     event.preventDefault();
@@ -98,10 +106,11 @@ export function ListingCatalog({ mine = false }) {
 
   return <>
     <div className="market-heading">
-      <div><h1>{heading}</h1><p>{mine ? 'Editează sau șterge anunțurile publicate de tine.' : 'Cele mai noi anunțuri din Piața.'}</p></div>
+      <div><h1>{heading}</h1><p>{favorites ? 'Anunțurile salvate de tine, începând cu cele mai recente.'
+        : mine ? 'Editează sau șterge anunțurile publicate de tine.' : 'Cele mai noi anunțuri din Piața.'}</p></div>
       <Link className="primary-button" to="/anunturi/nou">Publică un anunț</Link>
     </div>
-    {!mine && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
+    {!mine && !favorites && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
       setFilters({});
       setFilterError('');
       setPage(0);
@@ -132,6 +141,7 @@ export function ListingCatalog({ mine = false }) {
       </div>
     </form>}
     <Resource result={listings}>{(items) => <>
+      {marks.failed && <button className="market-link" type="button" onClick={marks.retry}>Reîncarcă favoritele</button>}
       {items.length ? <ul className="listing-grid">
       {items.slice(0, PAGE_SIZE).map((listing) => <li key={listing.id} className="market-panel">
         <Link className="listing-card-link" to={`/anunturi/${listing.id}`}>
@@ -140,6 +150,8 @@ export function ListingCatalog({ mine = false }) {
         </Link>
         <p className="listing-preview">{listing.description}</p>
         <strong>{formatPrice(listing)}</strong>
+        {(favorites || marks.saved) && <FavoriteButton listing={listing}
+          saved={favorites || marks.saved.includes(listing.id)} onChange={updateFavorite} />}
         {mine && listing.listingType !== 'AUCTION' && <div className="listing-actions">
           <Link className="primary-button" to={`/anunturi/${listing.id}/editeaza`}>Editează</Link>
           <button className="danger-button" type="button" disabled={busy} onClick={() => {
@@ -157,7 +169,8 @@ export function ListingCatalog({ mine = false }) {
           </div>
         </div>}
       </li>)}
-      </ul> : <p className="market-panel">Nu sunt anunțuri de afișat aici.</p>}
+      </ul> : favorites ? <p className="market-panel">Nu ai salvat încă niciun anunț. <Link className="market-link" to="/anunturi">Vezi anunțurile</Link></p>
+        : <p className="market-panel">Nu sunt anunțuri de afișat aici.</p>}
       {(page > 0 || items.length > PAGE_SIZE) && <nav className="listing-actions" aria-label="Paginare">
         <button className="primary-button" type="button" disabled={page === 0 || busy} onClick={() => { setPendingDelete(null); setPage(page - 1); }}>Înapoi</button>
         <span>Pagina {page + 1}</span>
@@ -170,14 +183,17 @@ export function ListingCatalog({ mine = false }) {
 export function ListingDetail() {
   const { id } = useParams();
   const listing = useResource(listingsApi.find, id);
+  const marks = useFavoriteIds(listing.data ? [listing.data.id] : []);
   useEffect(() => { document.title = listing.data ? `${listing.data.title} · Piața` : 'Detalii anunț · Piața'; }, [listing.data]);
 
   return <>
     <Link className="market-link" to="/anunturi">← Toate anunțurile</Link>
     <Resource result={listing}>{(item) => <article className="market-panel listing-detail">
       <h1>{item.title}</h1>
+      {marks.failed && <button className="market-link" type="button" onClick={marks.retry}>Reîncarcă favoritele</button>}
+      {marks.saved && <FavoriteButton key={`favorite-${item.id}`} listing={item} saved={marks.saved.includes(item.id)} onChange={marks.update} />}
       <p><strong>{formatPrice(item)}</strong> · {item.listingType === 'AUCTION' ? 'Licitație' : 'Preț fix'}</p>
-      {item.imageUrls?.length > 0 && <ListingGallery key={item.id} title={item.title} images={item.imageUrls} />}
+      {item.imageUrls?.length > 0 && <ListingGallery key={`gallery-${item.id}`} title={item.title} images={item.imageUrls} />}
       <p className="listing-description">{item.description}</p>
       {item.listingType === 'AUCTION' && <AuctionPanel key={item.id} listing={item} />}
       <ListingAttributes listing={item} />

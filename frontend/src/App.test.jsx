@@ -4,19 +4,27 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
-import { ApiError, auctionApi, authApi, listingsApi } from './auth/api.js';
+import { ApiError, activityApi, auctionApi, authApi, listingsApi } from './auth/api.js';
 
 vi.mock('./auth/api.js', async (original) => ({
   ...await original(),
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
+  activityApi: { unread: vi.fn(), notifications: vi.fn(), read: vi.fn(), auctions: vi.fn(),
+    favorites: vi.fn(), favoriteIds: vi.fn(), setFavorite: vi.fn() },
   listingsApi: { list: vi.fn(), mine: vi.fn(), find: vi.fn(), categories: vi.fn(), category: vi.fn(),
     create: vi.fn(), update: vi.fn(), remove: vi.fn(), estimatePcPart: vi.fn(), lookupBook: vi.fn() },
 }));
 const account = { id: 2, username: 'ana.demo', email: 'seller@example.test', displayName: 'Ana', createdAt: '2026-11-01T10:00:00Z' };
 const mount = (path = '/login') => render(<MemoryRouter initialEntries={[path]}><AuthProvider><App /></AuthProvider></MemoryRouter>);
 
-beforeEach(() => { vi.resetAllMocks(); authApi.me.mockResolvedValue(null); authApi.logout.mockResolvedValue(null); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  authApi.me.mockResolvedValue(null);
+  authApi.logout.mockResolvedValue(null);
+  activityApi.unread.mockResolvedValue(0);
+  activityApi.favoriteIds.mockResolvedValue([]);
+});
 
 describe('authentication screens', () => {
   it('focuses the first invalid field in visual order', async () => {
@@ -140,6 +148,85 @@ describe('listing screens', () => {
     listingsApi.create.mockResolvedValue(listing);
     listingsApi.find.mockResolvedValue(listing);
     listingsApi.list.mockResolvedValue([listing]);
+  });
+
+  it('saves from the catalog and removes from the private favorites page', async () => {
+    authApi.me.mockResolvedValue(account);
+    activityApi.setFavorite.mockResolvedValue(null);
+    activityApi.favorites.mockResolvedValueOnce([listing]).mockResolvedValue([]);
+    mount('/anunturi');
+    fireEvent.click(await screen.findByRole('button', { name: /Adaugă la favorite/ }));
+    expect(await screen.findByRole('button', { name: /Elimină din favorite/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(activityApi.setFavorite).toHaveBeenCalledWith(listing.id, true);
+    fireEvent.click(screen.getByRole('link', { name: 'Favorite' }));
+    expect(await screen.findByRole('heading', { name: 'Favorite' })).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: /Elimină din favorite/ }));
+    expect(await screen.findByText(/Nu ai salvat încă/)).toBeVisible();
+    expect(activityApi.setFavorite).toHaveBeenLastCalledWith(listing.id, false);
+  });
+
+  it('shows a saved favorite on detail and preserves it when removal fails', async () => {
+    authApi.me.mockResolvedValue(account);
+    activityApi.favoriteIds.mockResolvedValue([listing.id]);
+    activityApi.setFavorite.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mount('/anunturi/5');
+    fireEvent.click(await screen.findByRole('button', { name: /Elimină din favorite/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nu am putut actualiza favoritele');
+    expect(screen.getByRole('button', { name: /Elimină din favorite/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows a bidder’s position and filters auctions by seller', async () => {
+    authApi.me.mockResolvedValue(account);
+    const auction = { listingId: 5, title: 'Laptop', sellerId: 8, currency: 'RON', myBid: 100, currentPrice: 120,
+      bidCount: 2, endsAt: '2027-01-03T10:00:00Z', status: 'OPEN' };
+    activityApi.auctions.mockResolvedValueOnce([auction])
+      .mockResolvedValue([{ ...auction, sellerId: account.id, status: 'ENDED', winnerId: 7, myBid: null }]);
+    mount('/licitatii');
+    expect(await screen.findByText('Ai fost supralicitat')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Laptop' })).toHaveAttribute('href', '/anunturi/5');
+    expect(screen.getByText('Oferta ta maximă')).toHaveTextContent('100');
+    auctionApi.bids.mockResolvedValue([
+      { id: 2, bidderId: 7, amount: 120, createdAt: auction.endsAt },
+      { id: 1, bidderId: account.id, amount: 100, createdAt: auction.endsAt },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Vezi ofertele mele' }));
+    expect(await screen.findByText(/100,00.*RON ·/)).toBeVisible();
+    expect(screen.queryByText(/120,00.*RON ·/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Publicate de mine' }));
+    expect(await screen.findByText('Vândut')).toBeVisible();
+    expect(activityApi.auctions).toHaveBeenLastCalledWith('?role=SELLER&limit=21&offset=0', expect.anything());
+  });
+
+  it('marks individual notifications and the entire inbox read and refreshes the badge', async () => {
+    authApi.me.mockResolvedValue(account);
+    const item = { id: 8, listingId: 5, type: 'WON', title: 'Laptop', currency: 'RON', amount: 150,
+      createdAt: '2026-12-01T10:00:00Z', readAt: null };
+    const other = { ...item, id: 7, type: 'OUTBID' };
+    const read = { ...item, readAt: item.createdAt };
+    activityApi.unread.mockResolvedValueOnce(2).mockResolvedValueOnce(1).mockResolvedValue(0);
+    activityApi.notifications.mockResolvedValueOnce([item, other]).mockResolvedValueOnce([read, other])
+      .mockResolvedValue([read, { ...other, readAt: item.createdAt }]);
+    activityApi.read.mockResolvedValue(null);
+    mount('/notificari');
+    expect(await screen.findByText('Ai câștigat licitația')).toBeVisible();
+    expect(await screen.findByLabelText('2 necitite')).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Marchează ca citită' })[0]);
+    expect(await screen.findByLabelText('1 necitită')).toBeVisible();
+    expect(activityApi.read).toHaveBeenCalledWith(8);
+    fireEvent.click(screen.getByRole('button', { name: 'Marchează toate ca citite' }));
+    await act(async () => {});
+    expect(activityApi.read).toHaveBeenLastCalledWith(undefined);
+    expect(screen.queryByRole('button', { name: 'Marchează ca citită' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/necitit/)).not.toBeInTheDocument();
+  });
+
+  it.each(['/favorite', '/licitatii', '/notificari'])('requires login for %s', async (path) => {
+    mount(path);
+    expect(await screen.findByLabelText('Username sau e-mail')).toBeVisible();
+    expect(activityApi.unread).not.toHaveBeenCalled();
+    expect(activityApi.favorites).not.toHaveBeenCalled();
+    expect(activityApi.auctions).not.toHaveBeenCalled();
+    expect(activityApi.notifications).not.toHaveBeenCalled();
   });
 
   it('opens a listing from the public catalog as a visitor', async () => {

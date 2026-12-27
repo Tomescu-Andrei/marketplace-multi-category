@@ -70,3 +70,31 @@ The socket is proxied through Nginx in Compose and through Vite in the native de
 server. No broker or extra infrastructure is required for the single-instance local
 milestone. A shared pub/sub service would be needed if multiple backend instances
 were deployed.
+
+## Personal activity
+
+All paths below are relative to `/api/v1` and require login. Each write requires
+the current session's CSRF header and returns 204. List endpoints accept
+`limit` (1–100, default 20) and `offset` (default 0).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/favorites` | Saved listing details, most recently saved first |
+| GET | `/favorites/ids?listingIds=1,2` | Saved IDs among up to 100 requested listings |
+| PUT, DELETE | `/favorites/{listingId}` | Save or remove a favorite idempotently |
+| GET | `/auctions/mine?role=ALL` | One row per auction, with optional SELLER or BIDDER filter |
+| GET | `/notifications` | Personal inbox, newest first |
+| GET | `/notifications/unread-count` | Number of unread notifications |
+| PUT | `/notifications/{id}/read` | Mark one entry read if it belongs to the current user |
+| PUT | `/notifications/read-all` | Mark the current user's entire inbox read |
+
+The auction transaction writes an OUTBID entry for the previous leader only
+when a different bidder takes the lead. Closing an auction writes WON for the
+winner only if the reserve is satisfied. Rollbacks discard both the change
+and its notification. These in-app alerts begin with new events after V14.
+
+For a demo use separate browser sessions for a seller and two buyers. Publish
+an auction starting at 100 RON with a minimum step of 10 RON and a reserve of
+150 RON. Save it as the first buyer and bid 100 RON, then bid 150 RON as the
+second buyer. Check the first buyer's inbox and personal offers, then mark the
+alert read. After closing, verify the second buyer's win and the seller's result.

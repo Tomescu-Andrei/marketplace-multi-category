@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, authApi, listingsApi } from './api.js';
+import { ApiError, activityApi, authApi, listingsApi } from './api.js';
 
 const response = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 afterEach(() => vi.unstubAllGlobals());
@@ -26,6 +26,21 @@ it('looks up books with a same-origin GET and no mutation token', async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith('/api/v1/products/books/9789735050597',
     expect.objectContaining({ credentials: 'same-origin' }));
+});
+
+it('sends authenticated activity changes with fresh CSRF tokens', async () => {
+  const fetch = vi.fn(async (path) => path.endsWith('/csrf')
+    ? response(200, { headerName: 'X-CSRF-TOKEN', token: 'activity' }) : response(204));
+  vi.stubGlobal('fetch', fetch);
+  await activityApi.setFavorite(8, true);
+  await activityApi.setFavorite(8, false);
+  await activityApi.read(7);
+  await activityApi.read();
+  expect(fetch.mock.calls.filter(([path]) => !path.endsWith('/csrf'))
+    .map(([path, options]) => [path, options.method, options.headers['X-CSRF-TOKEN']])).toEqual([
+    ['/api/v1/favorites/8', 'PUT', 'activity'], ['/api/v1/favorites/8', 'DELETE', 'activity'],
+    ['/api/v1/notifications/7/read', 'PUT', 'activity'], ['/api/v1/notifications/read-all', 'PUT', 'activity'],
+  ]);
 });
 
 describe('session API', () => {

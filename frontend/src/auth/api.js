@@ -87,9 +87,19 @@ export const listingsApi = {
   remove: (id) => mutate(`/listings/${encodeURIComponent(id)}`, undefined, 'DELETE'),
 };
 
+export const activityApi = {
+  favorites: (query, options) => request(`/favorites${query}`, options),
+  favoriteIds: (ids, options) => request(`/favorites/ids?listingIds=${ids}`, options),
+  setFavorite: (id, save) => mutate(`/favorites/${encodeURIComponent(id)}`, undefined, save ? 'PUT' : 'DELETE'),
+  auctions: (query, options) => request(`/auctions/mine${query}`, options),
+  notifications: (query, options) => request(`/notifications${query}`, options),
+  unread: (options) => request('/notifications/unread-count', options),
+  read: (id) => mutate(id == null ? '/notifications/read-all' : `/notifications/${encodeURIComponent(id)}/read`, undefined, 'PUT'),
+};
+
 export const auctionApi = {
   get: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction`, options),
-  bids: (id) => request(`/listings/${encodeURIComponent(id)}/auction/bids`),
+  bids: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction/bids`, options),
   create: (id, values) => mutate(`/listings/${encodeURIComponent(id)}/auction`, values),
   bid: (id, amount) => mutate(`/listings/${encodeURIComponent(id)}/auction/bids`, { amount }),
 };

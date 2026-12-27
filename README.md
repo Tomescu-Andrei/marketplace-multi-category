@@ -145,6 +145,24 @@ Guide sources (7 December 2026): [PS5](https://www.pricecharting.com/console/pla
 [Xbox](https://www.pricecharting.com/search-products?q=console&type=prices) and
 [Switch](https://www.pricecharting.com/console/nintendo-switch?genre-name=systems).
 
+## Favorites, personal auctions and notifications
+
+Sign in and open the links in the marketplace header or account page.
+
+- **Favorite** (`/favorite`) shows saved listings, newest save first. Use the
+  heart on a listing card or on its detail page to add or remove a favorite.
+- **Licitațiile mele** (`/licitatii`) groups auctions you published or bid on.
+  Filter by role, compare your best bid with the current price, expand your bid
+  history or open the listing. Live and scheduled auctions appear before past ones.
+- **Notificări** (`/notificari`) records when another bidder takes the lead
+  and when you win. Read individual alerts or mark the whole inbox as read.
+  The unread badge, open inbox and personal auction list refresh every 20 seconds
+  while the tab is visible and when you return to it. The listing detail page
+  continues to use WebSocket updates.
+
+These features use the existing session and PostgreSQL. Rebuild the containers
+after updating the code so Flyway applies V14. See the [API and demo](docs/auctions.md#personal-activity).
+
 ## Run everything in Docker
 
 Requirements: Docker Desktop with Linux containers and Compose v2. No host Java,

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Check, CheckCircle2, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
+import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
@@ -19,7 +20,7 @@ function Story() {
     <div className="story-bottom"><ShieldCheck size={21} /><p>Contul tău. Toate categoriile.<br /><span>Un singur loc de unde să începi.</span></p></div></aside>;
 }
 
-function Layout({ children, marketplace }) {
+function Layout({ children, marketplace, unread }) {
   const { user } = useAuth();
   const { pathname, state } = useLocation();
   const registering = pathname === '/register';
@@ -27,6 +28,11 @@ function Layout({ children, marketplace }) {
     <header className="site-header market-header"><Brand /><nav className="header-actions" aria-label="Navigare principală">
       <Link to="/anunturi">Anunțuri</Link>
       {user && <Link to="/anunturi/ale-mele">Anunțurile mele</Link>}
+      {user && <>
+        <Link to="/favorite"><Heart size={17} aria-hidden="true" /> Favorite</Link>
+        <Link to="/licitatii"><Gavel size={17} aria-hidden="true" /> Licitațiile mele</Link>
+        <NotificationLink count={unread.data} />
+      </>}
       <Link className="primary-button header-publish" to="/anunturi/nou"><Plus size={18} aria-hidden="true" /> Publică</Link>
       <Link to={user ? '/cont' : '/login'}>{user ? 'Contul meu' : 'Autentificare'}</Link>
       <ThemeToggle />
@@ -110,7 +116,7 @@ function AuthForm({ registering = false }) {
   </div>;
 }
 
-function Account() {
+function Account({ unread }) {
   const { user, logout, refresh, error } = useAuth();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
@@ -127,6 +133,9 @@ function Account() {
       <Link className="primary-button" to="/anunturi/nou"><Plus size={20} aria-hidden="true" /> Publică un anunț</Link>
       <Link className="primary-button secondary-button" to="/anunturi"><Package2 size={20} aria-hidden="true" /> Vezi anunțurile</Link>
       <Link className="primary-button secondary-button" to="/anunturi/ale-mele"><UserRound size={20} aria-hidden="true" /> Anunțurile mele</Link>
+      <Link className="primary-button secondary-button" to="/favorite"><Heart size={20} aria-hidden="true" /> Favorite</Link>
+      <Link className="primary-button secondary-button" to="/licitatii"><Gavel size={20} aria-hidden="true" /> Licitațiile mele</Link>
+      <NotificationLink className="primary-button secondary-button" count={unread.data} />
     </nav>
     <dl className="account-details"><div><dt><UserRound size={17} /> Nume afișat</dt><dd>{user.displayName}</dd></div><div><dt>Username</dt><dd>{user.username}</dd></div><div><dt><Mail size={17} /> E-mail</dt><dd>{user.email}</dd></div><div><dt>Membru din</dt><dd>{new Intl.DateTimeFormat('ro-RO', { dateStyle: 'long' }).format(new Date(user.createdAt))}</dd></div></dl>
     <div className="notice success"><ShieldCheck size={18} /><span>Te-ai autentificat cu succes.</span></div>
@@ -141,10 +150,12 @@ export default function App() {
   const { status, error, refresh, user } = useAuth();
   const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  const marketplace = path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
-  const requiresSession = !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
+  const unread = useUnreadCount();
+  const personal = ['/favorite', '/licitatii', '/notificari'].includes(path);
+  const marketplace = personal || path === '/' || path === '/anunturi' || path.startsWith('/anunturi/');
+  const requiresSession = personal || !marketplace || path === '/anunturi/nou' || path === '/anunturi/ale-mele' ||
     /^\/anunturi\/[^/]+\/editeaza$/.test(path);
-  return <Layout marketplace={marketplace}>{requiresSession && status === 'loading' ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={26} /><p>Pregătim contul tău…</p></div>
+  return <Layout marketplace={marketplace} unread={unread}>{requiresSession && status === 'loading' ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={26} /><p>Pregătim contul tău…</p></div>
     : requiresSession && status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
       : <Routes>
         <Route path="/" element={<Navigate to="/anunturi" replace />} />
@@ -155,7 +166,10 @@ export default function App() {
         <Route path="/anunturi/nou" element={user ? <ListingForm /> : <Navigate to="/login" state={{ publish: true }} replace />} />
         <Route path="/login" element={<AuthForm key="login" />} />
         <Route path="/register" element={<AuthForm key="register" registering />} />
-        <Route path="/cont" element={<Account />} />
+        <Route path="/cont" element={<Account unread={unread} />} />
+        <Route path="/favorite" element={user ? <ListingCatalog key={user.id} favorites /> : <Navigate to="/login" replace />} />
+        <Route path="/licitatii" element={user ? <MyAuctions /> : <Navigate to="/login" replace />} />
+        <Route path="/notificari" element={user ? <Notifications unread={unread} /> : <Navigate to="/login" replace />} />
         <Route path="*" element={<div className="form-content"><h2>Pagina nu a fost găsită.</h2><Link className="primary-button" to="/">Înapoi la început <ArrowRight size={18} /></Link></div>} />
       </Routes>}</Layout>;
 }
