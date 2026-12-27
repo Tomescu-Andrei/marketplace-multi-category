@@ -8,6 +8,24 @@ M3 adds scheduled auctions, concurrent bid validation, bid history and live upda
 The [auction detail page](docs/auctions.md) counts down to opening and closing,
 reconnects after a WebSocket interruption and lets the seller cancel before opening.
 
+## Homepage and seller dashboard
+
+The homepage at `/` links searches and category filters to the catalog.
+`GET /api/v1/home` returns the active listing count per category, up to four
+open auctions ranked by public bids and then time left, and up to eight
+recent listings. The page polls every 30 seconds. Countdown timers tick every
+second. Recommendations are fetched separately for signed-in accounts.
+
+Open **Panoul meu** at `/dashboard` to see personal favorites, unread messages
+and ongoing auctions you participated in. The private
+`GET /api/v1/dashboard?days=30&offset=0` uses only the signed-in account.
+Select 7, 30 or 90 days to inspect daily views and sales, including today in
+Europe/Bucharest. The interactive chart supports pointer, touch and arrow keys.
+Sales totals use recorded sale amounts and winning bids, grouped by currency.
+The dashboard lists eight products per page, sorted by views in the selected
+period. Active listings and saves are current counts. The table shows current
+saves, all conversations, public bids and the closing price when available.
+
 ## Trading and local estimates
 
 Start the updated backend so Flyway applies V16. The catalog shows active offers.

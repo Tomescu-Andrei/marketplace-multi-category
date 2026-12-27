@@ -15,7 +15,8 @@ storage is unavailable, without persisting the choice.
 
 | Route | Behavior |
 |---|---|
-| `/` | Redirects to the public catalog |
+| `/` | Homepage with search, category counts, popular auctions, personalized picks and recent listings |
+| `/dashboard` | Private buyer activity and seller statistics for 7, 30 or 90 days |
 | `/anunturi` | Public catalog with title search, category, RON price range, sorting and 20 listings per page |
 | `/anunturi/:id` | Public listing detail with category attributes, photo thumbnails and enlarged view |
 | `/anunturi/nou` | Fixed-price or auction listing form in RON; visitors return here after login |
