@@ -117,6 +117,8 @@ export const tradingApi = {
 };
 
 export const auctionApi = {
+  limit: (id, options) => request('/listings/' + id + '/auction/limit', options),
+  raise: (id, amount) => mutate('/listings/' + id + '/auction/limit', { amount }, 'PUT'),
   cancel: (id) => mutate(`/listings/${encodeURIComponent(id)}/auction/cancel`),
   get: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction`, options),
   bids: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction/bids`, options),

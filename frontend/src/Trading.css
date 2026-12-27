@@ -1,4 +1,4 @@
-.trade-form {
+.trade-form, .price-chart {
   margin: 16px 0;
   padding: 16px;
   border: 1px solid var(--market-border);
@@ -14,10 +14,14 @@
   background: var(--market-panel); border: 1px solid var(--market-border); border-radius: 10px;
 }
 .trade-form .primary-button, .trade-form .market-link { justify-self: start; width: auto; margin: 0; }
-.trade-form p { font-size: .9rem; margin: 0; line-height: 1.55; }
+.trade-form p, .price-chart p { font-size: .9rem; margin: 0; line-height: 1.55; }
 .trade-action { margin-block: 14px; }
-.trade-action summary, .sold-label { font-weight: 800; }
+.trade-action summary, .price-chart figcaption, .sold-label { font-weight: 800; }
 .trade-action summary { cursor: pointer; }
+.price-chart svg, .price-chart input { width: 100%; accent-color: #42865c; }
+.price-chart svg { color: #39805c; }
+.chart-axis { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .price-chart svg { color: #94dba8; }
 .conversation { max-width: 760px; margin-inline: auto; }
 .transcript { overflow-y: auto; max-height: 48vh; overscroll-behavior: contain; }
 .inbox-list, .transcript { display: grid; gap: 12px; list-style: none; padding: 0; margin: 18px 0; }
@@ -28,7 +32,7 @@
   background: var(--market-field); border: 1px solid var(--market-border); }
 .transcript .mine { justify-self: end; border-radius: 16px 16px 3px; background: #205942; color: white; }
 .transcript p { margin: 4px 0 0; white-space: pre-wrap; }
-.conversation, .inbox-list, .seller-profile { overflow-wrap: anywhere; }
+.conversation, .inbox-list, .seller-profile, .recommendations { overflow-wrap: anywhere; }
 .seller-profile { display: flex; gap: 18px; align-items: center; margin-bottom: 24px; }
 .seller-profile :is(h1,p) { margin: 0; }
 .seller-letter { display: grid; place-items: center; flex: none; width: 58px; height: 58px; background: #205942; color: white; border-radius: 50%; font-size: 1.5rem; }

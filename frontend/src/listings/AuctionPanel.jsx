@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { auctionApi, describeError } from '../auth/api.js';
-import { Contact, LocalEstimate } from '../Trading.jsx';
 import './AuctionPanel.css';
+import { AutoBid, PriceChart } from './Bidding.jsx';
+import { Contact, LocalEstimate } from '../Trading.jsx';
 
 const labels = { SCHEDULED: 'programată', OPEN: 'activă', ENDED: 'încheiată', CANCELLED: 'anulată' };
 const finished = (auction) => auction?.status === 'ENDED' || auction?.status === 'CANCELLED';
@@ -186,6 +187,9 @@ export default function AuctionPanel({ listing }) {
       <strong role="timer">{seconds > 0 ? clock(seconds) : 'Se verifică starea…'}</strong>
     </div>}
     {warning}
+    {!finished(auction) && <p className="auction-live-status">O ofertă în ultimele 30 de secunde adaugă 60 de secunde.
+      {' '}Prelungiri {auction.extensions ?? 0}/10.</p>}
+    {auction.extensions > 0 && <p role="status">Licitația a fost prelungită cu {auction.extensions * 60} de secunde în total.</p>}
     <dl className="account-details">
       <div><dt>Oferta de pornire</dt><dd>{money(auction.startingPrice)}</dd></div>
       <div><dt>Oferta curentă</dt><dd>{auction.currentPrice == null ? 'Nicio ofertă' : money(auction.currentPrice)}</dd></div>
@@ -194,6 +198,9 @@ export default function AuctionPanel({ listing }) {
       {auction.winnerId && <div><dt>Câștigător (ID cont)</dt><dd>{auction.winnerId}</dd></div>}
     </dl>
     {!seller && (!finished(auction) || (user && auction.winnerId === user.id)) && <Contact listingId={listing.id} />}
+    {canBid && <AutoBid key={user.id} auction={auction} user={user} money={money} reload={reload} />}
+    {canBid && auction.highestBidderId != null && <p role="status">{user.id === auction.highestBidderId
+      ? 'Conduci licitația.' : 'Un alt participant conduce licitația.'}</p>}
     {seller && scheduled && seconds > 0 && (confirming
       ? <div className="delete-confirm">
         <p>Confirmi anularea licitației? Anunțul va fi închis definitiv.</p>
@@ -217,6 +224,7 @@ export default function AuctionPanel({ listing }) {
     {auction.status === 'OPEN' && user?.id === auction.sellerId && <p>Poți urmări ofertele aici. Vânzătorul nu poate licita la propriul anunț.</p>}
     {failure && <p className="notice error" role="alert">{failure}</p>}
     {user && !finished(auction) && <LocalEstimate key={auction.currentPrice} listing={{ ...listing, listingType: 'AUCTION' }} />}
+    {bids?.length > 0 && <PriceChart auction={auction} bids={bids} money={money} />}
     <h3>Istoric oferte</h3>
     {bids && (bids.length ? <ol className="auction-bids">{bids.map((bid) => <li key={bid.id}>
       {money(bid.amount)} — cont {bid.bidderId}, {new Date(bid.createdAt).toLocaleString('ro-RO')}

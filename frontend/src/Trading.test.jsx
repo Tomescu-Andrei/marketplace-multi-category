@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { tradingApi } from './auth/api.js';
+import { tradingApi, auctionApi } from './auth/api.js';
 import { Sell, Contact, Conversation, Inbox, Suggestions, SellerProfile, LocalEstimate } from './Trading.jsx';
+import { AutoBid, PriceChart } from './listings/Bidding.jsx';
 
 vi.mock('./auth/AuthContext.jsx', () => ({ useAuth: () => ({ user: { id: 2 } }) }));
 vi.mock('./auth/api.js', async original => ({
   ...await original(),
   tradingApi: { sell: vi.fn(), contact: vi.fn(), reply: vi.fn(), thread: vi.fn(), read: vi.fn(), inbox: vi.fn(),
     suggestions: vi.fn(), seller: vi.fn(), preview: vi.fn(), local: vi.fn() },
+  auctionApi: { limit: vi.fn(), raise: vi.fn() },
 }));
 
 const listing = { id: 3, title: 'Monitor IPS', currency: 'RON', price: 450, listingType: 'FIXED_PRICE' };
@@ -80,4 +82,29 @@ it('shows insufficient local support and never silently fills an asking price', 
   fireEvent.click(screen.getByText('Calculează din date locale'));
   expect(await screen.findByText(/389/)).toBeVisible();
   expect(screen.queryByText(/Date insuficiente/)).toBeNull();
+});
+
+it('saves a private automatic bid ceiling and resynchronizes public state', async () => {
+  const reload = vi.fn();
+  auctionApi.limit.mockResolvedValue({ maximum: null });
+  auctionApi.raise.mockResolvedValue({ maximum: 200 });
+  render(<AutoBid auction={{ listingId: 3, startingPrice: 100, currentPrice: null, minimumIncrement: 5 }}
+    user={{ id: 2 }} money={amount => amount + ' lei'} reload={reload} />);
+  fireEvent.click(screen.getByText('Licitare automată'));
+  await waitFor(() => expect(screen.getByText('Activează licitarea automată')).toBeEnabled());
+  fireEvent.change(screen.getByLabelText('Limita ta maximă'), { target: { value: '200' } });
+  fireEvent.click(screen.getByText('Activează licitarea automată'));
+  expect(await screen.findByText('200 lei')).toBeVisible();
+  expect(auctionApi.raise).toHaveBeenCalledWith(3, 200);
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it('plots public prices chronologically and lets the user inspect each bid', () => {
+  const bids = [{ id: 8, bidderId: 2, amount: 150, createdAt: '2026-10-12T11:00:00Z' },
+    { id: 7, bidderId: 1, amount: 120, createdAt: '2026-10-12T10:30:00Z' }];
+  render(<PriceChart auction={{ startingPrice: 100, startsAt: conversation.updatedAt }} bids={bids} money={value => value + ' lei'} />);
+  expect(screen.getByText(/\+50%/)).toBeVisible();
+  expect(screen.getByText('150 lei')).toBeVisible();
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } });
+  expect(screen.getByText('120 lei')).toBeVisible();
 });
