@@ -1,7 +1,7 @@
 package com.marketplace.controller;
 
 import com.marketplace.dto.PcPartValuationResponse;
-import com.marketplace.dto.PcPartPreviewRequest;
+import com.marketplace.dto.ValuationPreviewRequest;
 import com.marketplace.service.PcPartValuationService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,7 +23,7 @@ public class PcPartValuationController {
     }
 
     @PostMapping("/api/v1/valuations/pc-part/preview")
-    public PcPartValuationResponse preview(@Valid @RequestBody PcPartPreviewRequest request) {
+    public PcPartValuationResponse preview(@Valid @RequestBody ValuationPreviewRequest request) {
         return service.preview(request);
     }
 }

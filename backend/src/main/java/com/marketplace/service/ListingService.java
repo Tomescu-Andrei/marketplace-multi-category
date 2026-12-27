@@ -179,6 +179,11 @@ public class ListingService {
 
     static Map<String, JsonNode> validateDetails(CategoryDetailsResponse category, String currency,
                                                  Map<String, JsonNode> attributes) {
+        return validateDetails(category, currency, attributes, Set.of());
+    }
+
+    static Map<String, JsonNode> validateDetails(CategoryDetailsResponse category, String currency,
+                                                 Map<String, JsonNode> attributes, Set<String> optionalFields) {
         try {
             Currency.getInstance(currency);
         } catch (IllegalArgumentException exception) {
@@ -193,7 +198,7 @@ public class ListingService {
         for (var definition : category.attributes()) {
             var value = attributes.get(definition.code());
             if (value == null || value.isNull()) {
-                if (definition.required()) {
+                if (definition.required() && !optionalFields.contains(definition.code())) {
                     throw new InvalidListingException("attributes." + definition.code(), "Required attribute is missing: " + definition.code());
                 }
                 continue;

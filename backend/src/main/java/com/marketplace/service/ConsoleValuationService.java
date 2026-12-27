@@ -1,5 +1,7 @@
 package com.marketplace.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.marketplace.dto.ValuationPreviewRequest;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.repository.ListingRepository;
 import org.springframework.stereotype.Service;
@@ -32,9 +34,20 @@ public class ConsoleValuationService {
         var target = listings.findById(id).orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
         if (!"game-consoles".equals(categories.findById(target.categoryId()).slug()))
             throw new ResourceNotFoundException("Console listing not found");
-        var a = target.attributes();
+        return calculate(target.categoryId(), id, target.currency(), target.attributes());
+    }
+
+    @Transactional(readOnly = true)
+    public Estimate preview(ValuationPreviewRequest request) {
+        var category = categories.findById(request.categoryId());
+        if (!"game-consoles".equals(category.slug())) throw new ResourceNotFoundException("Console category not found");
+        var attributes = ListingService.validateDetails(category, request.currency(), request.attributes());
+        return calculate(category.id(), request.listingId(), request.currency(), attributes);
+    }
+
+    private Estimate calculate(long categoryId, Long excludeId, String currency, Map<String, JsonNode> a) {
         String model = a.get("console_model").asText().strip();
-        var neighbors = listings.consoleComparables(target, model).stream()
+        var neighbors = listings.consoleComparables(categoryId, excludeId, currency, model).stream()
                 .filter(row -> a.get("console_condition").equals(row.attributes().get("console_condition")))
                 .map(row -> new Neighbor(
                         (a.get("original_packaging").equals(row.attributes().get("original_packaging")) ? 0 : 1)
@@ -42,18 +55,20 @@ public class ConsoleValuationService {
                         row.price()))
                 .sorted(Comparator.comparingInt(Neighbor::distance)).limit(5).toList();
         if (neighbors.size() >= 3) {
-            double sum = 0, weights = 0;
+            BigDecimal sum = BigDecimal.ZERO;
+            int weights = 0;
             for (var n : neighbors) {
-                double weight = 1.0 / (1 + n.distance());
-                sum += weight * n.price().doubleValue();
+                // Distances are 0–5. Scaling all inverse weights by 60 keeps the calculation exact.
+                int weight = 60 / (1 + n.distance());
+                sum = sum.add(n.price().multiply(BigDecimal.valueOf(weight)));
                 weights += weight;
             }
-            return new Estimate(BigDecimal.valueOf(sum / weights).setScale(2, RoundingMode.HALF_UP),
-                    target.currency(), neighbors.size(), "LOCAL_ASKING_PRICES");
+            return new Estimate(sum.divide(BigDecimal.valueOf(weights), 2, RoundingMode.HALF_UP),
+                    currency, neighbors.size(), "LOCAL_ASKING_PRICES");
         }
         String guide = GUIDE.get(model);
         if (guide != null && !"Defectă".equals(a.get("console_condition").asText()))
             return new Estimate(new BigDecimal(guide), "USD", neighbors.size(), "US_LOOSE_GUIDE");
-        return new Estimate(null, target.currency(), neighbors.size(), "INSUFFICIENT_DATA");
+        return new Estimate(null, currency, neighbors.size(), "INSUFFICIENT_DATA");
     }
 }

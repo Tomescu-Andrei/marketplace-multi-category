@@ -3,7 +3,7 @@ package com.marketplace.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.TextNode;
-import com.marketplace.dto.PcPartPreviewRequest;
+import com.marketplace.dto.ValuationPreviewRequest;
 import com.marketplace.dto.PcPartValuationResponse;
 import com.marketplace.dto.PcPartValuationResponse.Comparison;
 import com.marketplace.exception.ResourceNotFoundException;
@@ -44,7 +44,7 @@ public class PcPartValuationService {
     }
 
     @Transactional(readOnly = true)
-    public PcPartValuationResponse preview(PcPartPreviewRequest request) {
+    public PcPartValuationResponse preview(ValuationPreviewRequest request) {
         var category = categories.findById(request.categoryId());
         if (!models.supports(category.slug())) throw new ResourceNotFoundException("PC part category not found");
         var attributes = ListingService.validateDetails(category, request.currency(), request.attributes());

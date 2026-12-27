@@ -5,7 +5,7 @@ import jakarta.validation.constraints.*;
 
 import java.util.Map;
 
-public record PcPartPreviewRequest(
+public record ValuationPreviewRequest(
         @NotNull @Positive Long categoryId,
         @Positive Long listingId,
         @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,

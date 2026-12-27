@@ -265,22 +265,22 @@ public class ListingRepository {
     }
 
     public record BookComparable(String condition, BigDecimal price) {}
-    public List<BookComparable> bookComparables(ListingResponse target, String isbn) {
+    public List<BookComparable> bookComparables(long categoryId, Long excludeId, String currency, String isbn) {
         var condition = org.jooq.impl.DSL.field("{0}->>'book_condition'", String.class, LISTINGS.ATTRIBUTES);
         var edition = org.jooq.impl.DSL.field("{0}->>'isbn'", String.class, LISTINGS.ATTRIBUTES);
         return dsl.select(condition, LISTINGS.PRICE).from(LISTINGS)
-                .where(LISTINGS.CATEGORY_ID.eq(target.categoryId()), LISTINGS.ID.ne(target.id()),
+                .where(LISTINGS.CATEGORY_ID.eq(categoryId), excludeId == null ? noCondition() : LISTINGS.ID.ne(excludeId),
                         LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"), LISTINGS.STATUS.eq("ACTIVE"),
-                        LISTINGS.CURRENCY.eq(target.currency()), edition.eq(isbn), condition.isNotNull())
+                        LISTINGS.CURRENCY.eq(currency), edition.eq(isbn), condition.isNotNull())
                 .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc())
                 .fetch(row -> new BookComparable(row.value1(), row.value2()));
     }
 
-    public List<ConsoleComparable> consoleComparables(ListingResponse target, String model) {
+    public List<ConsoleComparable> consoleComparables(long categoryId, Long excludeId, String currency, String model) {
         return dsl.select(LISTINGS.ATTRIBUTES, LISTINGS.PRICE).from(LISTINGS)
-                .where(LISTINGS.CATEGORY_ID.eq(target.categoryId()), LISTINGS.ID.ne(target.id()),
+                .where(LISTINGS.CATEGORY_ID.eq(categoryId), excludeId == null ? noCondition() : LISTINGS.ID.ne(excludeId),
                         LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"), LISTINGS.STATUS.eq("ACTIVE"),
-                        LISTINGS.CURRENCY.eq(target.currency()),
+                        LISTINGS.CURRENCY.eq(currency),
                         org.jooq.impl.DSL.field("trim({0}->>'console_model')", String.class, LISTINGS.ATTRIBUTES).equalIgnoreCase(model))
                 .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()).fetch(row -> {
                     try {
