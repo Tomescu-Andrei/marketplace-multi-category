@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.mock.web.MockHttpSession;
@@ -46,6 +47,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
 @WithMockUser(username = "seller@marketplace.test")
@@ -116,7 +118,7 @@ class MarketplaceApplicationTests {
     @Test
     void migrationsRunOnCleanPostgresAndCanBeValidatedAgain() {
         flyway.validate();
-        assertThat(flyway.info().applied()).hasSize(8);
+        assertThat(flyway.info().applied()).hasSize(9);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -143,6 +145,31 @@ class MarketplaceApplicationTests {
         mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.currency").value("RON")).andExpect(jsonPath("$.amount").value(2000.0))
                 .andExpect(jsonPath("$.comparableCount").value(3));
+    }
+
+    @Test
+    void bookEstimateMatchesEditionsAndExcludesTheSubjectPrice() throws Exception {
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(VALID_LISTING);
+        body.put("categoryId", 2).put("title", "Test book").put("price", 999);
+        var attrs = body.putObject("attributes").put("author", "Author");
+        var created = mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isCreated()).andReturn();
+        long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        String path = "/api/v1/valuations/book/" + id;
+        mvc.perform(post(path).with(csrf())).andExpect(jsonPath("$.status").value("MISSING_ATTRIBUTES"));
+        attrs.put("isbn","0-306-40615-2").put("book_condition","Bună");
+        mvc.perform(put("/api/v1/listings/" + id).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.attributes.isbn").value("9780306406157"));
+        mvc.perform(post(path).with(csrf())).andExpect(jsonPath("$.comparableCount").value(0));
+        for (int price : List.of(20,30,40)) {
+            body.put("price",price);
+            attrs.put("isbn","9780306406157");
+            mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(body.toString())).andExpect(status().isCreated());
+        }
+        mvc.perform(post(path).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount").value(30.0)).andExpect(jsonPath("$.currency").value("RON"));
     }
 
     @Test

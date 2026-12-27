@@ -141,6 +141,18 @@ public class ListingRepository {
 
     public record ConsoleComparable(Map<String, JsonNode> attributes, BigDecimal price) {}
 
+    public record BookComparable(String condition, BigDecimal price) {}
+    public List<BookComparable> bookComparables(ListingResponse target, String isbn) {
+        var condition = org.jooq.impl.DSL.field("{0}->>'book_condition'", String.class, LISTINGS.ATTRIBUTES);
+        var edition = org.jooq.impl.DSL.field("{0}->>'isbn'", String.class, LISTINGS.ATTRIBUTES);
+        return dsl.select(condition, LISTINGS.PRICE).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(target.categoryId()), LISTINGS.ID.ne(target.id()),
+                        LISTINGS.LISTING_TYPE.eq("FIXED_PRICE"), LISTINGS.STATUS.eq("ACTIVE"),
+                        LISTINGS.CURRENCY.eq(target.currency()), edition.eq(isbn), condition.isNotNull())
+                .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc())
+                .fetch(row -> new BookComparable(row.value1(), row.value2()));
+    }
+
     public List<ConsoleComparable> consoleComparables(ListingResponse target, String model) {
         return dsl.select(LISTINGS.ATTRIBUTES, LISTINGS.PRICE).from(LISTINGS)
                 .where(LISTINGS.CATEGORY_ID.eq(target.categoryId()), LISTINGS.ID.ne(target.id()),

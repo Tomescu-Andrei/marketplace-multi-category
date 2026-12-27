@@ -1,6 +1,7 @@
 package com.marketplace.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.marketplace.dto.CreateListingRequest;
 import com.marketplace.dto.ListingResponse;
 import com.marketplace.dto.ListingImage;
@@ -8,6 +9,7 @@ import com.marketplace.dto.ListingType;
 import com.marketplace.dto.ListingSort;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
+import com.marketplace.model.Isbn;
 import com.marketplace.repository.ListingRepository;
 import com.marketplace.repository.AuctionRepository;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -185,6 +188,17 @@ public class ListingService {
             if (!valid) {
                 throw new InvalidListingException("attributes." + definition.code(), "Invalid value for " + definition.code() + "; expected " + definition.dataType());
             }
+        }
+        if ("books".equals(category.slug())) {
+            var result = new HashMap<>(attributes);
+            var isbn = result.get("isbn");
+            if (isbn != null && !isbn.isNull()) result.put("isbn",
+                    TextNode.valueOf(Isbn.normalize(isbn.asText()).orElseThrow(() ->
+                            new InvalidListingException("attributes.isbn", "ISBN invalid"))));
+            var condition = result.get("book_condition");
+            if (condition != null && !condition.isNull() && !BookValuationService.CONDITIONS.contains(condition.asText()))
+                throw new InvalidListingException("attributes.book_condition", "Unknown book condition");
+            return result;
         }
         return attributes;
     }
