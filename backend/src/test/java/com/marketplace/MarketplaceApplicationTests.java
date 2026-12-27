@@ -317,7 +317,8 @@ class MarketplaceApplicationTests {
         var attrs = ram.putObject("attributes").put("brand", "G.Skill").put("ddr_type", "DDR5")
                 .put("speed_mts", 6000).put("modules", 2).put("module_gb", 16).put("part_condition", "Nouă");
         mvc.perform(post("/api/v1/valuations/pc-part/" + publishPart(ram)).with(csrf()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.catalogUsd").value(131.17));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.catalogUsd").value(126.53))
+                .andExpect(jsonPath("$.modelVersion").value("ram-xgb-v1"));
         for (double invalid : List.of(0.0, -1.0, 1.5)) {
             attrs.put("modules", invalid);
             mvc.perform(post("/api/v1/listings").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -332,7 +333,8 @@ class MarketplaceApplicationTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"processors,290.51,core_count", "motherboards,178.00,memory_slots", "ssds,190.38,capacity_gb"})
+    @CsvSource({"processors,275.95,core_count", "motherboards,178.00,memory_slots",
+            "ssds,106.34,capacity_gb", "hdds,123.41,rpm"})
     void newPartListingsUseSpecificationsForAiAndExactModelForLocalPrices(
             String slug, double catalogUsd, String integerField) throws Exception {
         var body = pcPart(slug);
@@ -345,6 +347,9 @@ class MarketplaceApplicationTests {
                     .put("memory_slots", 4).put("max_memory_gb", 128);
             case "ssds" -> attrs.put("brand", "Crucial").put("part_model", "P3 Plus")
                     .put("capacity_gb", 2000).put("drive_format", "M.2-2280").put("drive_interface", "M.2 PCIe 4.0 X4");
+            case "hdds" -> attrs.put("brand", "Western Digital").put("part_model", "Caviar Black")
+                    .put("capacity_gb", 2000).put("drive_format", "3.5").put("drive_interface", "SATA 6.0 Gb/s")
+                    .put("rpm", 7200);
         }
         String path = "/api/v1/valuations/pc-part/" + publishPart(body);
         for (int price : List.of(400, 500, 600)) publishPart(body.put("price", price));

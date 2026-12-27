@@ -57,20 +57,23 @@ public class BenchmarkPcParts {
         }
     }
 
-    private record Case(Map<String, JsonNode> attributes, Double Ridge, Double XGBoost) {}
+    private record Case(Map<String, JsonNode> attributes, Double Ridge, Double XGBoost, Double expected) {}
 
     public static void main(String[] args) throws Exception {
         Path directory = Path.of(args[0]);
         String slug = args[1];
         boolean ridge = args[2].equals("Ridge");
+        boolean active = args[2].equals("Active");
         ObjectMapper mapper = new ObjectMapper();
-        var cases = mapper.readValue(directory.resolve(slug + "-cases.json").toFile(), Case[].class);
+        var cases = mapper.readValue(directory.resolve(slug + (active ? "-parity.json" : "-cases.json")).toFile(), Case[].class);
 
         long start = System.nanoTime();
         Predictor predictor;
-        if (ridge) {
-            var models = new PcPartModels(mapper);
-            predictor = attrs -> models.catalogUsd(slug, attrs);
+        PcPartModels models = null;
+        if (ridge || active) {
+            var deployed = active ? new PcPartModels(mapper) : PcPartModels.ridgeBaseline(mapper);
+            models = deployed;
+            predictor = attrs -> deployed.catalogUsd(slug, attrs);
         } else {
             predictor = mapper.readValue(directory.resolve(slug + "-trees.json").toFile(), Forest.class);
         }
@@ -81,7 +84,7 @@ public class BenchmarkPcParts {
         var scored = new ArrayList<Map<String, JsonNode>>();
         double maxDelta = 0;
         for (Case sample : cases) {
-            Double expected = ridge ? sample.Ridge : sample.XGBoost;
+            Double expected = active ? sample.expected : ridge ? sample.Ridge : sample.XGBoost;
             var result = predictor.predict(sample.attributes);
             if (expected == null) {
                 if (result.isPresent()) throw new AssertionError("Unexpected coverage " + sample);
@@ -89,6 +92,12 @@ public class BenchmarkPcParts {
             }
             double delta = Math.abs(expected - result.orElseThrow());
             if (!Double.isFinite(delta) || delta > 1e-6) throw new AssertionError("Parity failure " + sample + " " + delta);
+            if (active) {
+                var price = models.explain(slug, sample.attributes).orElseThrow();
+                double explain = price.multipliers().values().stream().reduce(price.baseUsd(), (a, b) -> a * b);
+                if (!Double.isFinite(explain) || Math.abs(expected - explain) > 1e-6)
+                    throw new AssertionError("Explanation parity failure " + sample);
+            }
             maxDelta = Math.max(maxDelta, delta);
             scored.add(sample.attributes);
         }

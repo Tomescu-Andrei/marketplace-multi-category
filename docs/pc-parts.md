@@ -1,5 +1,9 @@
 # PC hardware price benchmarks
 
+The tables below describe the initial six-category study. See the [deployed
+model update](ml-expansion.md) for RAM, processors, SSDs, HDDs, changes to
+explanations and the current seven-category inference benchmarks.
+
 The [PC Part Dataset](https://github.com/docyx/pc-part-dataset/tree/c52a04ca9465c83997ed335f7767b09a2005dd26)
 contains PCPartPicker catalog observations. The project dates the snapshot to
 July 2025 and documents [prices in USD](https://github.com/docyx/pc-part-dataset/blob/main/API.md).
@@ -46,8 +50,8 @@ file mixes drive types. Filtering for `type == "SSD"` removes 1,784 other drives
 before the price filter. The remaining 1,398 priced SSDs include SATA and PCIe
 drives. A numeric format such as 2.5 inches becomes the text label `2.5`.
 
-For the three new categories, the listing also requires `part_model`. This name
-distinguishes local offers sharing the same specs. The catalog regression ignores
+For CPUs, motherboards and SSDs, the listing also requires `part_model`. This name
+distinguishes local offers sharing the same specs. The original catalog regression ignores
 the exact name, so two models with the same brand and inputs receive the same
 prediction. The source does not include SSD write history or remaining health.
 
@@ -109,8 +113,7 @@ comparisons are exploratory.
 | SSD-uri | 110.39 | 123.65 | 116.95 | 116.48 | XGBoost | 76.6% |
 
 The four error columns and coverage refer to the holdout. Only monitors and RAM
-have a new validation winner that also reduced holdout MAE. Spring Boot continues
-to use the verified Ridge artifacts. The following experiment tests whether
+have a new validation winner that also reduced holdout MAE. The following experiment tests whether
 XGBoost is a practical Java candidate for those two product categories.
 
 ## XGBoost and Java inference
@@ -120,7 +123,8 @@ reduced RAM MAE by 20.3% on the existing holdout. For monitors the observed
 reduction was 6.8%, with a confidence interval that also permits a regression.
 Both models still have large errors for high-priced hardware. These comparisons
 reuse the exploratory holdout and cannot establish performance on future
-catalogs or local second-hand sales. Production estimates remain on Ridge.
+catalogs or local second-hand sales. A later [study](ml-expansion.md) added a
+manufacturer-disjoint validation and enabled XGBoost for the RAM benchmark.
 
 | Category | Test rows | Unique configurations | Ridge MAE (USD) | XGBoost MAE (USD) | MAE reduction and 95% interval (USD) | XGBoost RMSE (USD) | XGBoost R² |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -156,7 +160,7 @@ The exported models occupy 116,646 bytes for monitors and 143,876 bytes for RAM.
 The benchmark fails on coverage mismatch, a non-finite result, or a difference
 above 0.000001 USD before currency conversion and rounding. Java matched Python
 on all 775 supported XGBoost rows (maximum absolute difference 5.69 × 10⁻¹⁴ USD
-or less) and correctly declined one unsupported monitor. The production
+or less) and correctly declined one unsupported monitor. The initial
 `PcPartModels` class also passed on 1,599 scored Ridge rows and 44 unsupported
 rows across the six categories, with a maximum difference below 2.28 × 10⁻¹² USD.
 
@@ -195,11 +199,11 @@ holdout metrics before recording new timings.
 ```powershell
 $ErrorActionPreference='Stop'
 $report = [xml](Get-Content -Raw backend/target/surefire-reports/TEST-com.marketplace.PcPartModelsTests.xml)
-$deps = ($report.testsuite.properties.property | Where-Object name -eq 'java.class.path').value.Split(';') | Where-Object { $_ -match '(jackson-(core|databind|annotations)|spring-(core|context|jcl))-[0-9].*\.jar$' }
+$deps = ($report.testsuite.properties.property | Where-Object name -eq 'java.class.path').value.Split(';') | Where-Object { $_ -match '(jackson-(core|databind|annotations)|spring-(core|context|jcl|beans))-[0-9].*\.jar$' }
 $dir = '.verification/pc-study'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $cp = (@($dir,'backend/src/main/resources') + $deps) -join ';'
-& "$env:JAVA_HOME\bin\javac.exe" --release 21 -cp $cp -d $dir backend/src/main/java/com/marketplace/model/PcPartModels.java research/BenchmarkPcParts.java
+& "$env:JAVA_HOME\bin\javac.exe" --release 21 -cp $cp -d $dir backend/src/main/java/com/marketplace/model/PcPartModels.java backend/src/main/java/com/marketplace/model/RamPriceModel.java research/BenchmarkPcParts.java
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 python -B research/study_pc_inference.py --classpath $cp
 ```
@@ -210,7 +214,8 @@ Both PC valuation endpoints return `baseUsd` and a list of `factors` with
 the attribute code, label, value and multiplier. Ridge predicts log price.
 Exponentiating its intercept gives the base and exponentiating each additive
 term gives a multiplier. Their product with the base reproduces the unrounded
-USD prediction. An unseen brand has no adjustment. Unsupported configurations
+USD prediction. An unseen brand has no Ridge adjustment. RAM uses
+[grouped Shapley values](ml-expansion.md) for these multipliers. Unsupported configurations
 return a null base and an empty list. These are fitted associations, independent
 of the local price comparison. The inference benchmark times the core prediction
 without building the explanation or fetching comparables.
@@ -239,7 +244,8 @@ about the effect of age and condition. Declared age is recorded at listing time.
 
 The [catalog exporter](../research/export_pc_catalog.py) checks the source hashes,
 deduplicates product name and specification combinations and omits prices. The
-compressed catalog contains 7,271 variants from the same data snapshot. Keep the
+compressed catalog contains 7,840 variants from the same data snapshot, including
+569 HDD variants. Keep the
 [MIT notice](../backend/src/main/resources/valuation/pc-catalog-LICENSE.txt)
 with this derivative. Search works offline. Selecting a variant changes only
 technical fields. A catalog entry can lie outside the trained model's coverage.

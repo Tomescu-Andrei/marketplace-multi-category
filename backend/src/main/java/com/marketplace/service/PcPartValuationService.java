@@ -83,7 +83,7 @@ public class PcPartValuationService {
                 older = comparison(categoryId, excludeId, currency, alternative, 5);
             }
         }
-        return new PcPartValuationResponse(PcPartModels.VERSION, catalog, median, currency, n,
+        return new PcPartValuationResponse(models.version(category.slug()), catalog, median, currency, n,
                 n < 3 ? null : quartile(prices, 1), n < 3 ? null : quartile(prices, 3),
                 ron(catalog), ron(low), ron(high), RATE_DATE, otherCondition, older,
                 prediction.map(PcPartModels.Prediction::baseUsd).orElse(null), explanations);
