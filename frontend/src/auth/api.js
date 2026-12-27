@@ -103,6 +103,16 @@ export const activityApi = {
   read: (id) => mutate(id == null ? '/notifications/read-all' : `/notifications/${encodeURIComponent(id)}/read`, undefined, 'PUT'),
 };
 
+export const tradingApi = {
+  seller: (key, options) => request('/sellers/' + key, options),
+  sell: (id, finalPrice) => mutate('/listings/' + id + '/sold', { finalPrice }),
+  contact: (id, body) => mutate('/listings/' + id + '/messages', { body }),
+  inbox: (offset, options) => request('/conversations?offset=' + offset, options),
+  thread: (key, options) => request('/conversations/' + key, options),
+  reply: (id, body) => mutate('/conversations/' + id, { body }),
+  read: (id, through) => mutate('/conversations/' + id + '/read?through=' + through, undefined, 'PUT'),
+};
+
 export const auctionApi = {
   cancel: (id) => mutate(`/listings/${encodeURIComponent(id)}/auction/cancel`),
   get: (id, options) => request(`/listings/${encodeURIComponent(id)}/auction`, options),

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { auctionApi, describeError } from '../auth/api.js';
+import { Contact } from '../Trading.jsx';
 import './AuctionPanel.css';
 
 const labels = { SCHEDULED: 'programată', OPEN: 'activă', ENDED: 'încheiată', CANCELLED: 'anulată' };
@@ -192,6 +193,7 @@ export default function AuctionPanel({ listing }) {
       <div><dt>Se încheie</dt><dd>{new Date(auction.endsAt).toLocaleString('ro-RO')}</dd></div>
       {auction.winnerId && <div><dt>Câștigător (ID cont)</dt><dd>{auction.winnerId}</dd></div>}
     </dl>
+    {!seller && (!finished(auction) || (user && auction.winnerId === user.id)) && <Contact listingId={listing.id} />}
     {seller && scheduled && seconds > 0 && (confirming
       ? <div className="delete-confirm">
         <p>Confirmi anularea licitației? Anunțul va fi închis definitiv.</p>

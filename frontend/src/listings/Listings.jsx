@@ -4,6 +4,7 @@ import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { activityApi, describeError, listingsApi } from '../auth/api.js';
 import AuctionPanel from './AuctionPanel.jsx';
+import { Contact, Sell } from '../Trading.jsx';
 import SpecificationFilters, { validateRanges } from './SpecificationFilters.jsx';
 import { FavoriteButton, useFavoriteIds } from './Favorites.jsx';
 import ListingPhotos from './ListingPhotos.jsx';
@@ -197,13 +198,17 @@ export function ListingCatalog({ mine = false, favorites = false, history = fals
           saved={favorites || marks.saved.includes(listing.id)} onChange={updateFavorite} />}
         {history && <button className="market-link history-remove" disabled={busy}
           onClick={() => forget(listing.id)}>Elimină din istoric</button>}
-        {mine && listing.listingType !== 'AUCTION' && <div className="listing-actions">
+        {listing.status === 'SOLD' && <p className="sold-label">Vândut</p>}
+        {listing.status === 'CLOSED' && <p>Anunț închis</p>}
+        {mine && listing.listingType !== 'AUCTION' && listing.status !== 'SOLD' && <>
+        <Sell listing={listing} onDone={listings.retry} />
+        <div className="listing-actions">
           <Link className="primary-button" to={`/anunturi/${listing.id}/editeaza`}>Editează</Link>
           <button className="danger-button" type="button" disabled={busy} onClick={() => {
             setFailure('');
             setPendingDelete(listing);
           }}>Șterge</button>
-        </div>}
+        </div></>}
         {mine && listing.listingType === 'AUCTION' && <p className="auction-live-status">Licitația nu poate fi modificată sau ștearsă după publicare.</p>}
         {pendingDelete?.id === listing.id && <div className="delete-confirm">
           <p>Ștergi definitiv „{listing.title}” și pozele lui?</p>
@@ -247,6 +252,12 @@ export function ListingDetail() {
     {historyFailed && <p role="status">Vizualizarea nu a putut fi salvată în istoric.</p>}
     <Resource result={listing}>{(item) => <article className="market-panel listing-detail">
       <h1>{item.title}</h1>
+      <Link className="market-link" to={`/vanzatori/${item.sellerId}`}>Profilul vânzătorului</Link>
+      {item.listingType === 'FIXED_PRICE' && item.status === 'SOLD' && <p className="sold-label">Vândut</p>}
+      {item.listingType === 'FIXED_PRICE' && item.status === 'ACTIVE' && user?.id === item.sellerId &&
+        <Sell listing={item} onDone={listing.retry} />}
+      {item.listingType === 'FIXED_PRICE' && item.status === 'ACTIVE' && user?.id !== item.sellerId &&
+        <Contact listingId={item.id} />}
       {marks.failed && <button className="market-link" type="button" onClick={marks.retry}>Reîncarcă favoritele</button>}
       {marks.saved && <FavoriteButton key={`favorite-${item.id}`} listing={item} saved={marks.saved.includes(item.id)} onChange={marks.update} />}
       <p><strong>{formatPrice(item)}</strong> · {item.listingType === 'AUCTION' ? 'Licitație' : 'Preț fix'}</p>

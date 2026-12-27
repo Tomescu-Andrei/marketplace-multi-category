@@ -1,0 +1,35 @@
+.trade-form {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--market-border);
+  border-radius: 14px;
+  background: var(--market-field);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.trade-form label { display: grid; gap: 8px; min-width: 0; font-weight: 700; }
+.trade-form :is(textarea, input) {
+  min-width: 0; resize: vertical; font: inherit; color: inherit; padding: 12px;
+  background: var(--market-panel); border: 1px solid var(--market-border); border-radius: 10px;
+}
+.trade-form .primary-button, .trade-form .market-link { justify-self: start; width: auto; margin: 0; }
+.trade-form p { font-size: .9rem; margin: 0; line-height: 1.55; }
+.trade-action { margin-block: 14px; }
+.trade-action summary, .sold-label { font-weight: 800; }
+.trade-action summary { cursor: pointer; }
+.conversation { max-width: 760px; margin-inline: auto; }
+.transcript { overflow-y: auto; max-height: 48vh; overscroll-behavior: contain; }
+.inbox-list, .transcript { display: grid; gap: 12px; list-style: none; padding: 0; margin: 18px 0; }
+.inbox-list a { display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.inbox-list a:hover { border-color: currentColor; }
+.inbox-list time, .transcript small { font-size: .78rem; opacity: .8; }
+.transcript li { justify-self: start; max-width: min(86%, 520px); border-radius: 16px 16px 16px 3px; padding: 12px 16px;
+  background: var(--market-field); border: 1px solid var(--market-border); }
+.transcript .mine { justify-self: end; border-radius: 16px 16px 3px; background: #205942; color: white; }
+.transcript p { margin: 4px 0 0; white-space: pre-wrap; }
+.conversation, .inbox-list, .seller-profile { overflow-wrap: anywhere; }
+.seller-profile { display: flex; gap: 18px; align-items: center; margin-bottom: 24px; }
+.seller-profile :is(h1,p) { margin: 0; }
+.seller-letter { display: grid; place-items: center; flex: none; width: 58px; height: 58px; background: #205942; color: white; border-radius: 50%; font-size: 1.5rem; }
+@media (max-width: 540px) { .inbox-list a { grid-template-columns: 1fr; } }
