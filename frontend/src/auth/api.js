@@ -53,6 +53,10 @@ export const authApi = {
   logout: () => mutate('/auth/logout'),
 };
 
+export const overviewApi = {
+  home: (options) => request('/home', options),
+};
+
 export const listingsApi = {
   lookupBook: (isbn, options) => request(`/products/books/${encodeURIComponent(isbn)}`, options),
   estimatePcPart: (id) => mutate(`/valuations/pc-part/${encodeURIComponent(id)}`),

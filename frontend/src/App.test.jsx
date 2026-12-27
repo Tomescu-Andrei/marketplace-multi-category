@@ -4,10 +4,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 import { AuthProvider } from './auth/AuthContext.jsx';
-import { ApiError, activityApi, auctionApi, authApi, listingsApi } from './auth/api.js';
+import { ApiError, activityApi, auctionApi, authApi, listingsApi, overviewApi, tradingApi } from './auth/api.js';
 
 vi.mock('./auth/api.js', async (original) => ({
   ...await original(),
+  overviewApi: { home: vi.fn() },
+  tradingApi: { suggestions: vi.fn() },
   authApi: { me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
   auctionApi: { get: vi.fn(), bids: vi.fn(), bid: vi.fn() },
   activityApi: { unread: vi.fn(), notifications: vi.fn(), read: vi.fn(), auctions: vi.fn(),
@@ -148,6 +150,9 @@ describe('listing screens', () => {
 
   beforeEach(() => {
     listingsApi.categories.mockResolvedValue([electronics, books]);
+    overviewApi.home.mockResolvedValue({ categories: [{ ...electronics, slug: 'electronics', active: 1 }, { ...books, slug: 'books', active: 0 }],
+      auctions: [], latest: [listing] });
+    tradingApi.suggestions.mockResolvedValue([]);
     listingsApi.category.mockImplementation(async (id) => Number(id) === 1 ? electronics : books);
     listingsApi.create.mockResolvedValue(listing);
     listingsApi.find.mockResolvedValue(listing);
@@ -232,6 +237,38 @@ describe('listing screens', () => {
     expect(activityApi.history).not.toHaveBeenCalled();
     expect(activityApi.auctions).not.toHaveBeenCalled();
     expect(activityApi.notifications).not.toHaveBeenCalled();
+  });
+
+  it('searches the catalog directly from the homepage without sending private requests', async () => {
+    mount('/');
+    fireEvent.change(await screen.findByLabelText('Caută în Piața'), { target: { value: ' Lenovo & Acer ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Caută' }));
+    expect(await screen.findByLabelText('Caută după titlu')).toHaveValue('Lenovo & Acer');
+    expect(new URLSearchParams(listingsApi.list.mock.calls.at(-1)[1]).get('q')).toBe('Lenovo & Acer');
+    expect(tradingApi.suggestions).not.toHaveBeenCalled();
+  });
+
+  it('opens the selected category and resets the initial filter', async () => {
+    mount('/');
+    fireEvent.click(await screen.findByRole('link', { name: /Electronice/ }));
+    expect(await screen.findByLabelText('Marcă')).toBeVisible();
+    expect(screen.getByLabelText('Categorie')).toHaveValue('1');
+    expect(listingsApi.list.mock.calls.at(-1)[1]).toContain('categoryId=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Resetează filtrele' }));
+    await waitFor(() => expect(listingsApi.list.mock.calls.at(-1)[1]).not.toContain('categoryId'));
+  });
+
+  it('shows recommended items and current auction prices to a signed-in visitor', async () => {
+    authApi.me.mockResolvedValue(account);
+    tradingApi.suggestions.mockResolvedValue([{ listing, basedOn: 'Ultrabook' }]);
+    overviewApi.home.mockResolvedValue({ categories: [], auctions: [{ listing: {
+      ...listing, id: 8, listingType: 'AUCTION', price: null, title: 'Monitor', auctionStartingPrice: 100 },
+      endsAt: new Date(Date.now() + 600000).toISOString(), currentPrice: 420, bids: 7 }], latest: [listing] });
+    mount('/');
+    expect(await screen.findByText(/Similar cu „Ultrabook”/)).toBeVisible();
+    expect(screen.getAllByRole('link', { name: 'Laptop' })).toHaveLength(1);
+    expect(screen.getByText('7 oferte')).toBeVisible();
+    expect(screen.getByText(/420/)).toHaveTextContent('420 RON');
   });
 
   it('opens a listing from the public catalog as a visitor', async () => {
@@ -388,6 +425,7 @@ describe('listing screens', () => {
     mount('/anunturi/5');
     expect(await screen.findByRole('heading', { name: 'Laptop' })).toBeVisible();
     expect(activityApi.remember).toHaveBeenCalledWith(5);
+    fireEvent.click(screen.getByText('Mai multe'));
     fireEvent.click(screen.getByRole('link', { name: 'Istoric' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Elimină din istoric' }))[0]);
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Laptop' })).not.toBeInTheDocument());

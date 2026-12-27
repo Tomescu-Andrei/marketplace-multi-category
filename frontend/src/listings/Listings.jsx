@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Field from '../components/Field.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { activityApi, describeError, listingsApi } from '../auth/api.js';
@@ -58,15 +58,20 @@ function formatPrice({ price, auctionStartingPrice, currency }) {
 }
 
 export function ListingCatalog({ mine = false, favorites = false, history = false }) {
+  const catalog = !mine && !favorites && !history;
+  const [search, setSearch] = useSearchParams();
+  const initialQuery = catalog ? search.get('q')?.trim().slice(0, 200) || '' : '';
+  const initialCategory = catalog && /^[1-9]\d*$/.test(search.get('categoryId')) ? search.get('categoryId') : '';
   const [page, setPage] = useState(0);
-  const [filters, setFilters] = useState({});
+  const [filters, setFilters] = useState(() => ({
+    ...(initialQuery && { q: initialQuery }), ...(initialCategory && { categoryId: initialCategory }),
+  }));
   const [filterError, setFilterError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [categoryId, setCategoryId] = useState('');
-  const catalog = !mine && !favorites && !history;
+  const [categoryId, setCategoryId] = useState(initialCategory);
   const categories = useResource(catalog ? loadCategories : emptyCategory);
   const category = useResource(categoryId ? listingsApi.category : emptyCategory, categoryId);
   const query = new URLSearchParams({ ...filters, limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE });
@@ -151,12 +156,13 @@ export function ListingCatalog({ mine = false, favorites = false, history = fals
     </div>}
     {history && failure && <p role="alert" className="notice error">{failure}</p>}
     {catalog && <form className="market-panel catalog-filter" onSubmit={applyFilters} onReset={() => {
+      if (search.size) setSearch({}, { replace: true });
       setFilters({});
       setCategoryId('');
       setFilterError('');
       setPage(0);
     }}>
-      <Field label="Caută după titlu" name="q" type="search" maxLength={200} placeholder="De exemplu, laptop" />
+      <Field label="Caută după titlu" defaultValue={initialQuery} name="q" type="search" maxLength={200} placeholder="De exemplu, laptop" />
       <div className="field">
         <label htmlFor="catalog-category">Categorie</label>
         <select id="catalog-category" name="categoryId" disabled={!categories.data} value={categoryId}

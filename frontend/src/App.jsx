@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Gavel, Heart, LoaderCircle, LockKeyhole, LogOut, Mail, Package2, Plus, ShieldCheck, UserRound } from 'lucide-react';
 import Brand from './components/Brand.jsx';
-import { History } from 'lucide-react';
-import { MessagesSquare, Sparkles } from 'lucide-react';
+import { History, MessagesSquare, Sparkles, Menu, X } from 'lucide-react';
+import { Home } from './Overview.jsx';
 import { Inbox, Conversation, SellerProfile, Suggestions } from './Trading.jsx';
 import { MyAuctions, NotificationLink, Notifications, useUnreadCount } from './Activity.jsx';
 import Field from './components/Field.jsx';
@@ -26,18 +26,30 @@ function Story() {
 function Layout({ children, marketplace, unread }) {
   const { user } = useAuth();
   const { pathname, state } = useLocation();
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => setExpanded(false), [pathname, user?.id]);
   const registering = pathname === '/register';
   if (marketplace) return <div className="app-shell">
-    <header className="site-header market-header"><Brand /><nav className="header-actions" aria-label="Navigare principală">
+    <header className="site-header market-header"><Brand />
+      {user && <button className="market-menu" aria-label="Meniu" aria-expanded={expanded} aria-controls="market-nav"
+        onClick={() => setExpanded(!expanded)}>{expanded ? <X /> : <Menu />}</button>}
+      <nav id="market-nav" className="header-actions" data-collapsed={Boolean(user && !expanded)}
+        onClick={event => { if (event.target.closest('a')) setExpanded(false); }} aria-label="Navigare principală">
       <Link to="/anunturi">Anunțuri</Link>
-      {user && <Link to="/anunturi/ale-mele">Anunțurile mele</Link>}
       {user && <>
         <Link to="/favorite"><Heart size={17} aria-hidden="true" /> Favorite</Link>
-        <Link to="/istoric"><History size={17} aria-hidden="true" /> Istoric</Link>
-        <Link to="/pentru-tine"><Sparkles size={17} aria-hidden="true" /> Pentru tine</Link>
         <Link to="/mesaje"><MessagesSquare size={17} aria-hidden="true" /> Mesaje</Link>
-        <Link to="/licitatii"><Gavel size={17} aria-hidden="true" /> Licitațiile mele</Link>
         <NotificationLink count={unread.data} />
+        <details className="market-more" key={pathname} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        }} onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
+          <summary>Mai multe</summary><div>
+            <Link to="/anunturi/ale-mele"><Package2 size={17} /> Anunțurile mele</Link>
+            <Link to="/licitatii"><Gavel size={17} /> Licitațiile mele</Link>
+            <Link to="/istoric"><History size={17} /> Istoric</Link>
+            <Link to="/pentru-tine"><Sparkles size={17} /> Pentru tine</Link>
+          </div>
+        </details>
       </>}
       <Link className="primary-button header-publish" to="/anunturi/nou"><Plus size={18} aria-hidden="true" /> Publică</Link>
       <Link to={user ? '/cont' : '/login'}>{user ? 'Contul meu' : 'Autentificare'}</Link>
@@ -158,7 +170,7 @@ function Account({ unread }) {
 
 export default function App() {
   const { status, error, refresh, user } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const unread = useUnreadCount();
   const personal = ['/favorite', '/licitatii', '/notificari', '/istoric', '/pentru-tine', '/mesaje'].includes(path)
@@ -169,8 +181,8 @@ export default function App() {
   return <Layout marketplace={marketplace} unread={unread}>{requiresSession && status === 'loading' ? <div className="loading-state" role="status"><LoaderCircle className="spin" size={26} /><p>Pregătim contul tău…</p></div>
     : requiresSession && status === 'error' ? <div className="form-content"><h2>Revenim imediat.</h2><p className="form-intro" role="alert">{error}</p><button className="primary-button" onClick={() => refresh()}>Încearcă din nou <ArrowRight size={18} /></button></div>
       : <Routes>
-        <Route path="/" element={<Navigate to="/anunturi" replace />} />
-        <Route path="/anunturi" element={<ListingCatalog />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/anunturi" element={<ListingCatalog key={search} />} />
         <Route path="/vanzatori/:id" element={<SellerProfile key={path} />} />
         <Route path="/mesaje" element={user ? <Inbox key={user.id} /> : <Navigate to="/login" replace />} />
         <Route path="/mesaje/:id" element={user ? <Conversation key={user.id + path} /> : <Navigate to="/login" replace />} />
