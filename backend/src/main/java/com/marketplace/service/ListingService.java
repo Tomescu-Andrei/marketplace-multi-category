@@ -11,6 +11,7 @@ import com.marketplace.dto.ListingSort;
 import com.marketplace.dto.RecommendationResponse;
 import com.marketplace.dto.SpecificationFilter;
 import com.marketplace.model.ListingSimilarity;
+import com.marketplace.model.LocalPricing;
 import com.marketplace.exception.InvalidListingException;
 import com.marketplace.exception.ResourceNotFoundException;
 import com.marketplace.model.Isbn;
@@ -93,6 +94,7 @@ public class ListingService {
         var attributes = validateAttributes(request);
         var sellerId = currentUser.requireUser().id();
         var listing = repository.create(request, sellerId, attributes, readImages(photos));
+        recordForecast(listing);
         if (request.listingType() == ListingType.AUCTION) {
             var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
             auctions.create(listing.id(), sellerId, request.startsAt(), request.endsAt(), request.startingPrice(),
@@ -110,13 +112,31 @@ public class ListingService {
             throw new InvalidListingException("listingType", "Publish a new listing to create an auction.");
         }
         var attributes = validateAttributes(request);
-        return repository.update(id, request, attributes, order == null ? null : replacementImages(id, order, photos));
+        var listing = repository.update(id, request, attributes, order == null ? null : replacementImages(id, order, photos));
+        recordForecast(listing);
+        return listing;
+    }
+
+    private void recordForecast(ListingResponse listing) {
+        var target = new ListingSimilarity.Item(listing.id(), listing.title(), listing.attributes());
+        var sales = repository.sales(listing.categoryId(), listing.listingType(), listing.currency(), listing.sellerId());
+        repository.saveForecast(listing.id(), LocalPricing.predict(target, sales, java.time.OffsetDateTime.now()));
+    }
+
+    @Transactional
+    public void sell(long id, BigDecimal price) {
+        if (!repository.lockOwned(id, currentUser.requireUser().id())) throw unavailableListing();
+        if (findById(id).listingType() != ListingType.FIXED_PRICE) {
+            throw new InvalidListingException("listingId", "Licitațiile se închid automat.");
+        }
+        if (!repository.recordSale(id, price)) throw unavailableListing();
     }
 
     @Transactional
     public void delete(long id) {
         long sellerId = currentUser.requireUser().id();
-        if (auctions.exists(id) && repository.lockOwned(id, sellerId)) {
+        if (!repository.lockOwned(id, sellerId)) throw unavailableListing();
+        if (auctions.exists(id)) {
             throw new InvalidListingException("listingId", "An auction listing cannot be deleted.");
         }
         if (!repository.deleteOwned(id, sellerId)) throw unavailableListing();

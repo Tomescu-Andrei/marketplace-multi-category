@@ -413,7 +413,8 @@ class MarketplaceApplicationTests {
                 .andExpect(jsonPath("$[0].matchingAttributes[0]").value("isbn"))
                 .andExpect(jsonPath("$[1].listing.id").value(other));
         mvc.perform(get("/api/v1/listings?categoryId=2&spec.isbn=9735050595"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[*].id").value(org.hamcrest.Matchers.containsInAnyOrder((int)source, (int)match)));
         mvc.perform(get("/api/v1/listings/999999999/similar")).andExpect(status().isNotFound());
     }
 
@@ -824,6 +825,44 @@ class MarketplaceApplicationTests {
         sendBid(id, bidder, 100);
         closeAuction(id);
         mvc.perform(get("/api/v1/notifications").with(user(bidder))).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void saleFreezesListingAndUsesOnlyDistinctSellersForLocalInference() throws Exception {
+        long id = publishTestListing(VALID_LISTING);
+        String path = "/api/v1/listings/" + id, estimate = "/api/v1/valuations/local/" + id;
+        var a = newBidder();
+        mvc.perform(post(path + "/sold").with(user(a)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"finalPrice\":980}")).andExpect(status().isNotFound());
+        mvc.perform(post(path + "/sold").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"finalPrice\":0}")).andExpect(status().isBadRequest());
+        int n = 0;
+        for (String seller : List.of(a, a, newBidder(), newBidder())) {
+            var response = mvc.perform(post("/api/v1/listings").with(user(seller)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING)).andExpect(status().isCreated()).andReturn();
+            long other = objectMapper.readTree(response.getResponse().getContentAsByteArray()).get("id").asLong();
+            String sale = "/api/v1/listings/" + other + "/sold";
+            mvc.perform(post(sale).with(user(seller)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"finalPrice\":980}")).andExpect(status().isNoContent());
+            if (++n == 3) mvc.perform(post(estimate).with(csrf())).andExpect(jsonPath("$.amount").doesNotExist())
+                    .andExpect(jsonPath("$.sellerCount").value(2));
+        }
+        mvc.perform(post(estimate).with(csrf())).andExpect(jsonPath("$.amount").value(980))
+                .andExpect(jsonPath("$.sellerCount").value(3));
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING))
+                .andExpect(status().isOk());
+        mvc.perform(post(path + "/sold").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"finalPrice\":850}")).andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(jsonPath("$.status").value("SOLD")).andExpect(jsonPath("$.finalPrice").doesNotExist());
+        var metrics = dsl.fetchSingle("select * from local_forecast_metrics");
+        assertThat(metrics.get("predicted", Long.class)).isEqualTo(1);
+        assertThat(metrics.get("mae", BigDecimal.class)).isEqualByComparingTo("130");
+        assertThat(metrics.get("rmse", BigDecimal.class)).isEqualByComparingTo("130");
+        assertThat(metrics.get("r_squared")).isNull();
+        mvc.perform(get("/api/v1/listings")).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING)).andExpect(status().isNotFound());
+        mvc.perform(post(path + "/sold").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"finalPrice\":900}")).andExpect(status().isNotFound());
     }
 
     private String newBidder() {

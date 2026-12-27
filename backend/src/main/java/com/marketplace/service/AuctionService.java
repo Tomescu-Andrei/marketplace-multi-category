@@ -147,7 +147,8 @@ public class AuctionService {
                     .map(BidResponse::bidderId).orElse(null);
             auctions.finish(listingId, "ENDED", winner);
             if (winner != null) notifications.add(winner, highest.orElseThrow().id(), "WON");
-            auctions.setListingStatus(listingId, winner == null ? "CLOSED" : "SOLD");
+            if (winner == null) auctions.setListingStatus(listingId, "CLOSED");
+            else listings.recordSale(listingId, highest.orElseThrow().amount());
             var refreshed = auctions.findByListingId(listingId).orElseThrow(this::missingAuction);
             publishAfterCommit(listingId, "status", refreshed, highest.orElse(null));
         } else if (opened && "OPEN".equals(status)) {

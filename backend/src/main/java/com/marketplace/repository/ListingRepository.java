@@ -11,6 +11,7 @@ import com.marketplace.dto.ListingType;
 import com.marketplace.dto.ListingSort;
 import com.marketplace.dto.SpecificationFilter;
 import com.marketplace.model.ListingSimilarity;
+import com.marketplace.model.LocalPricing;
 import org.jooq.impl.DSL;
 import com.marketplace.jooq.tables.records.ListingsRecord;
 import org.jooq.DSLContext;
@@ -26,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.math.BigDecimal;
 
 import static com.marketplace.jooq.Tables.LISTINGS;
+import static com.marketplace.jooq.Tables.LOCAL_FORECASTS;
 import static com.marketplace.jooq.Tables.FAVORITES;
 import static com.marketplace.jooq.Tables.VIEW_HISTORY;
 import static com.marketplace.jooq.Tables.USERS;
@@ -46,7 +48,7 @@ public class ListingRepository {
     public List<ListingResponse> search(int limit, int offset, Long categoryId, String title,
                                         BigDecimal minPrice, BigDecimal maxPrice, ListingSort sort,
                                         List<SpecificationFilter> specifications) {
-        Condition filter = noCondition();
+        Condition filter = LISTINGS.STATUS.eq("ACTIVE");
         for (var spec : specifications) {
             var value = DSL.field("{0} ->> {1}", String.class, LISTINGS.ATTRIBUTES, DSL.val(spec.code()));
             if (spec.text() != null) {
@@ -101,8 +103,37 @@ public class ListingRepository {
         return withDetails(rows).stream().collect(java.util.stream.Collectors.toMap(ListingResponse::id, row -> row));
     }
 
+    public void saveForecast(long listingId, LocalPricing.Result forecast) {
+        dsl.insertInto(LOCAL_FORECASTS).set(LOCAL_FORECASTS.LISTING_ID, listingId)
+                .set(LOCAL_FORECASTS.MODEL_VERSION, LocalPricing.VERSION)
+                .set(LOCAL_FORECASTS.SELLER_COUNT, forecast.sellers())
+                .set(LOCAL_FORECASTS.PREDICTION, forecast.amount())
+                .onConflict(LOCAL_FORECASTS.LISTING_ID).doUpdate()
+                .set(LOCAL_FORECASTS.MODEL_VERSION, LocalPricing.VERSION)
+                .set(LOCAL_FORECASTS.SELLER_COUNT, forecast.sellers())
+                .set(LOCAL_FORECASTS.PREDICTION, forecast.amount())
+                .set(LOCAL_FORECASTS.PREDICTED_AT, OffsetDateTime.now()).execute();
+    }
+
+    public List<LocalPricing.Sale> sales(long category, ListingType type, String currency, long excludedSeller) {
+        return dsl.select(LISTINGS.ID, LISTINGS.TITLE, LISTINGS.ATTRIBUTES, LISTINGS.FINAL_PRICE,
+                        LISTINGS.SELLER_ID, LISTINGS.SOLD_AT).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(category), LISTINGS.CURRENCY.eq(currency), LISTINGS.LISTING_TYPE.eq(type.name()),
+                        LISTINGS.FINAL_PRICE.isNotNull(), LISTINGS.SELLER_ID.ne(excludedSeller))
+                .orderBy(LISTINGS.SOLD_AT.desc(), LISTINGS.ID.desc()).limit(500)
+                .fetch(row -> new LocalPricing.Sale(
+                        new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())),
+                        row.value4(), row.value5(), row.value6()));
+    }
+
     public List<ListingResponse> findBySeller(long sellerId, int limit, int offset) {
         return findAll(limit, offset, LISTINGS.SELLER_ID.eq(sellerId), List.of(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()));
+    }
+
+    public boolean recordSale(long listingId, BigDecimal price) {
+        return dsl.update(LISTINGS).set(LISTINGS.STATUS, "SOLD").set(LISTINGS.FINAL_PRICE, price)
+                .set(LISTINGS.SOLD_AT, OffsetDateTime.now()).set(LISTINGS.UPDATED_AT, OffsetDateTime.now())
+                .where(LISTINGS.ID.eq(listingId), LISTINGS.STATUS.eq("ACTIVE")).execute() == 1;
     }
 
     public List<ListingResponse> favorites(long userId, int limit, int offset) {
@@ -202,12 +233,13 @@ public class ListingRepository {
 
     public boolean lockOwned(long id, long sellerId) {
         return dsl.select(LISTINGS.ID).from(LISTINGS)
-                .where(LISTINGS.ID.eq(id).and(LISTINGS.SELLER_ID.eq(sellerId)))
+                .where(LISTINGS.ID.eq(id).and(LISTINGS.SELLER_ID.eq(sellerId)), LISTINGS.STATUS.eq("ACTIVE"))
                 .forUpdate().fetchOptional().isPresent();
     }
 
     public boolean deleteOwned(long id, long sellerId) {
-        return dsl.deleteFrom(LISTINGS).where(LISTINGS.ID.eq(id).and(LISTINGS.SELLER_ID.eq(sellerId))).execute() == 1;
+        return dsl.deleteFrom(LISTINGS).where(LISTINGS.ID.eq(id), LISTINGS.SELLER_ID.eq(sellerId),
+                LISTINGS.STATUS.eq("ACTIVE")).execute() == 1;
     }
 
     public ListingResponse update(long id, CreateListingRequest request, Map<String, JsonNode> attributes,

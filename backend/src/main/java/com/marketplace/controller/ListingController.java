@@ -81,6 +81,15 @@ public class ListingController {
         return service.update(id, request, imageOrder, images == null ? List.of() : images);
     }
 
+    public record Sale(@jakarta.validation.constraints.NotNull @DecimalMin("0.01")
+                       @Digits(integer = 12, fraction = 2) BigDecimal finalPrice) {}
+
+    @PostMapping("/{id}/sold")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void sell(@PathVariable @Positive long id, @Valid @RequestBody Sale sale) {
+        service.sell(id, sale.finalPrice());
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     public void delete(@PathVariable @Positive long id) {
