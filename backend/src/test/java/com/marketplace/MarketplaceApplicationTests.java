@@ -744,7 +744,7 @@ class MarketplaceApplicationTests {
 
     @ParameterizedTest
     @WithAnonymousUser
-    @ValueSource(strings = {"/api/v1/conversations", "/api/v1/conversations/1",
+    @ValueSource(strings = {"/api/v1/recommendations", "/api/v1/conversations", "/api/v1/conversations/1",
             "/api/v1/history", "/api/v1/favorites", "/api/v1/favorites/ids?listingIds=1", "/api/v1/auctions/mine",
             "/api/v1/notifications", "/api/v1/notifications/unread-count"})
     void personalActivityRequiresLogin(String path) throws Exception {
@@ -898,6 +898,25 @@ class MarketplaceApplicationTests {
         mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING)).andExpect(status().isNotFound());
         mvc.perform(post(path + "/sold").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"finalPrice\":900}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void recommendationsFollowPrivateSignalsAndExcludeOwnSeenAndSavedListings() throws Exception {
+        long first = publishTestListing(VALID_LISTING);
+        long second = publishTestListing(VALID_LISTING);
+        String viewer = newBidder();
+        mvc.perform(post("/api/v1/listings").with(user(viewer)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(VALID_LISTING)).andExpect(status().isCreated());
+        String path = "/api/v1/recommendations";
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(put("/api/v1/history/" + first).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].listing.id").value(second)).andExpect(jsonPath("$[0].favorite").value(false));
+        mvc.perform(put("/api/v1/favorites/" + first).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$[0].favorite").value(true));
+        mvc.perform(get(path)).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(put("/api/v1/history/" + second).with(user(viewer)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(user(viewer))).andExpect(jsonPath("$").isEmpty());
     }
 
     private String newBidder() {

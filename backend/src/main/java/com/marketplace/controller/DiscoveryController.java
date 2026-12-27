@@ -6,12 +6,17 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1")
 public class DiscoveryController {
     private final DiscoveryService service;
 
     public DiscoveryController(DiscoveryService service) { this.service = service; }
+
+    @GetMapping("/recommendations")
+    public List<Suggestion> recommendations() { return service.recommendations(); }
 
     @PostMapping("/valuations/local/preview")
     public Estimate preview(@RequestBody @Valid Preview request) { return service.preview(request); }

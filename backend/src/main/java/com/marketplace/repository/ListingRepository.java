@@ -103,6 +103,15 @@ public class ListingRepository {
         return withDetails(rows).stream().collect(java.util.stream.Collectors.toMap(ListingResponse::id, row -> row));
     }
 
+    public List<ListingSimilarity.Item> unseen(long user, long category) {
+        return dsl.select(LISTINGS.ID, LISTINGS.TITLE, LISTINGS.ATTRIBUTES).from(LISTINGS)
+                .where(LISTINGS.CATEGORY_ID.eq(category), LISTINGS.STATUS.eq("ACTIVE"), LISTINGS.SELLER_ID.ne(user),
+                        LISTINGS.ID.notIn(dsl.select(FAVORITES.LISTING_ID).from(FAVORITES).where(FAVORITES.USER_ID.eq(user))),
+                        LISTINGS.ID.notIn(dsl.select(VIEW_HISTORY.LISTING_ID).from(VIEW_HISTORY).where(VIEW_HISTORY.USER_ID.eq(user))))
+                .orderBy(LISTINGS.CREATED_AT.desc(), LISTINGS.ID.desc()).limit(250)
+                .fetch(row -> new ListingSimilarity.Item(row.value1(), row.value2(), attributes(row.value3())));
+    }
+
     public void saveForecast(long listingId, LocalPricing.Result forecast) {
         dsl.insertInto(LOCAL_FORECASTS).set(LOCAL_FORECASTS.LISTING_ID, listingId)
                 .set(LOCAL_FORECASTS.MODEL_VERSION, LocalPricing.VERSION)
